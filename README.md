@@ -7,6 +7,7 @@ A field-ready, offline-first Progressive Web App (PWA) for construction superint
 ## 🌟 Key Features
 
 - **📱 Installable PWA** – Installs on iOS, Android, macOS, and Windows with its own app icon (a report page as a microphone, to show voice-first reporting for any field-work industry) and home-screen name ("Daily Reports"). Critical assets and icons are cached locally, so the app opens and runs in job site dead zones with no cell service.
+- **🔄 Automatic Updates** – The app checks for a new version every time it comes back to the screen and every hour while it's open, then reloads itself once the new version has downloaded (usually within a few seconds). This also works for home-screen apps on iPhone, which are often paused instead of closed. New reports are protected by automatic drafts during the reload. The profile menu shows **Version:** with the date and time the current version was built, so it's easy to confirm a phone has the latest update.
 - **🔐 Accounts & Login** – Email and password sign-up with email confirmation (Supabase Auth), plus **Forgot password** (reset link by email, then a Set New Password screen). Users stay signed in on their device, and the sign-in check works offline. Row Level Security ensures each user can only see and change their own data.
 - **☁️ Offline-First Cloud Sync** – Every change is saved on the device first, marked as unsent, and synced to Supabase automatically: when the app opens, a few seconds after each change, when the connection returns after a dead zone, and every 5 minutes (plus a **sync button** in the header). Changes from other devices are downloaded, the newest version wins, and unsent local edits are never overwritten. Deletions sync too.
 - **🚪 Safe Sign-Out** – Signing out sends any unsent changes first, warns if something couldn't be sent, then clears the device so the next person can't see the previous user's reports. Data returns automatically on the next sign-in.
@@ -170,6 +171,8 @@ npm run preview
 
 ## ⚠️ Known Limitations
 
+- **Updating from older versions:** Phones that installed the app before automatic updates were added (Nov 20, 2026) need one manual update: open the app with signal and tap the sync icon, delete the home-screen icon, delete the netlify.app website data in Settings → Safari → Advanced → Website Data, then open the site in Safari, sign in, and add it to the home screen again. After that, updates arrive on their own.
+- **Reload during an update:** Unsaved changes to a *finished* report being edited at the exact moment an update reloads the app can be lost (new reports and drafts are saved automatically).
 - **Older photos:** Reports synced before photo storage was added keep their images inside the report's cloud record. They move to Storage automatically the next time the report is edited and saved.
 - **PDF fonts:** The PDF uses a standard built-in font, so a few special characters outside Western European languages (for example "č", "ć", "đ") may not display correctly.
 - **"Powered by Netlify" badge:** Shown on the free plan for new public projects; removing it requires a paid Netlify plan (or another host). The floating **Add New Report** button is raised to sit above the badge; without the badge, change `bottom-[4.25rem]` to `bottom-5` in `App.jsx`.
@@ -206,6 +209,7 @@ npm run preview
 - [x] Pop-up messages moved to the top of the screen
 - [x] Offline voice note reminder and leave-without-saving warning
 - [x] Cleaner report list (title with date below)
+- [x] Automatic updates for home-screen apps, with a version label in the profile menu
 - [x] Report sections with bold headings (AI, report preview, PDF, and offline notes)
 - [x] Automatic drafts (reports save themselves while you work, with a yellow DRAFT label in the list)
 - [x] Cleaner dashboard: header sync icon and profile menu, No signal banner, Add Project link, narrower tabs, smaller project name, floating Add New Report button
