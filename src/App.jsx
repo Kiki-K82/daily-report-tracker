@@ -23,7 +23,8 @@ import {
   Folder,
   Search,
   LogOut,
-  RefreshCw
+  RefreshCw,
+  KeyRound
 } from "lucide-react";
 
 // New accounts start empty: the super fills in their own profile and projects
@@ -108,6 +109,11 @@ export default function App() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false); // profile dropdown open/closed
+  const [isPasswordOpen, setIsPasswordOpen] = useState(false); // Change Password window open/closed
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine); // true when the phone has signal
   const [unsentCount, setUnsentCount] = useState(0);          // reports not yet sent to the cloud
   const [tempProfile, setTempProfile] = useState({ ...profile });
@@ -291,6 +297,34 @@ export default function App() {
     setTempProfile({ ...profile });
     setIsEditProfileOpen(true);
   };
+
+  // --- Change password (needs signal: the password is saved in the cloud) ---
+  const handleOpenChangePassword = () => {
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordError("");
+    setIsPasswordOpen(true);
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (newPassword.length < 8) return setPasswordError("Password must be at least 8 characters.");
+    if (newPassword !== confirmPassword) return setPasswordError("The passwords don't match.");
+    if (!navigator.onLine) return setPasswordError("No signal. Changing your password needs a connection.");
+
+    setIsSavingPassword(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setIsSavingPassword(false);
+
+    if (error) {
+      console.error(error);
+      setPasswordError(error.message || "Could not change password. Please try again.");
+      return;
+    }
+    setIsPasswordOpen(false);
+    showToast("Password changed.");
+  };
+
   // --- Project handlers ---
   const handleOpenAddProject = () => {
     setTempProject({ id: null, name: "", code: "", location: "", startDate: "", endDate: "" });
@@ -592,6 +626,13 @@ export default function App() {
                     >
                       <Pencil className="w-4 h-4 text-slate-500" />
                       {profile.name ? "Edit Profile" : "Set Up Profile"}
+                    </button>
+                    <button
+                      onClick={() => { setIsMenuOpen(false); handleOpenChangePassword(); }}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-base hover:bg-slate-50 border-t border-slate-100"
+                    >
+                      <KeyRound className="w-4 h-4 text-slate-500" />
+                      Change Password
                     </button>
                     <button
                       onClick={() => { setIsMenuOpen(false); handleSignOut(); }}
@@ -985,6 +1026,68 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Change Password Modal */}
+      {isPasswordOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5 border border-slate-200">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-lg text-slate-900">Change Password</h3>
+              <button onClick={() => setIsPasswordOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-1">New Password</label>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-base font-medium focus:ring-2 focus:ring-teal-600 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-1">Confirm New Password</label>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-base font-medium focus:ring-2 focus:ring-teal-600 focus:bg-white"
+                />
+              </div>
+
+              <p className="text-sm text-slate-500">At least 8 characters.</p>
+
+              {passwordError && (
+                <p className="text-base rounded-xl p-3 border bg-red-50 border-red-200 text-red-800">{passwordError}</p>
+              )}
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsPasswordOpen(false)}
+                  className="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-200 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingPassword}
+                  className="px-5 py-2.5 bg-teal-700 text-white rounded-xl text-sm font-bold hover:bg-teal-800 disabled:opacity-60 transition"
+                >
+                  {isSavingPassword ? "Saving..." : "Change Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Project Add/Edit Modal */}
       {isProjectModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
