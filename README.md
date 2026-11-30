@@ -8,13 +8,14 @@ A field-ready, offline-first Progressive Web App (PWA) for construction superint
 
 - **📱 Installable PWA** – Installs on iOS, Android, macOS, and Windows with its own app icon (a report page as a microphone, to show voice-first reporting for any field-work industry) and home-screen name ("Daily Reports"). Critical assets and icons are cached locally, so the app opens and runs in job site dead zones with no cell service.
 - **🔄 Automatic Updates** – The app checks for a new version every time it comes back to the screen and every hour while it's open, then reloads itself once the new version has downloaded (usually within a few seconds). This also works for home-screen apps on iPhone, which are often paused instead of closed. New reports are protected by automatic drafts during the reload. The profile menu shows **Version:** with the date and time the current version was built, so it's easy to confirm a phone has the latest update.
-- **🔐 Accounts & Login** – Email and password sign-up with email confirmation (Supabase Auth), plus **Forgot password** (reset link by email, then a Set New Password screen). Users stay signed in on their device, and the sign-in check works offline. Row Level Security ensures each user can only see and change their own data.
+- **🔐 Accounts & Login** – Email and password sign-up with email confirmation (Supabase Auth), plus **Forgot password**: a **6-digit code** is emailed, entered in the app, and followed by a Set New Password screen. A code is used instead of a link because company email scanners often open links before the person does, which uses them up. Signed-in users can also **Change Password** from the profile menu (at least 8 characters; needs a connection). Users stay signed in on their device, and the sign-in check works offline. Row Level Security ensures each user can only see and change their own data.
 - **☁️ Offline-First Cloud Sync** – Every change is saved on the device first, marked as unsent, and synced to Supabase automatically: when the app opens, a few seconds after each change, when the connection returns after a dead zone, and every 5 minutes (plus a **sync button** in the header). Changes from other devices are downloaded, the newest version wins, and unsent local edits are never overwritten. Deletions sync too.
 - **🚪 Safe Sign-Out** – Signing out sends any unsent changes first, warns if something couldn't be sent, then clears the device so the next person can't see the previous user's reports. Data returns automatically on the next sign-in.
 - **💾 Offline Storage with IndexedDB** – Profiles, reports, and photos are stored on the device in IndexedDB (via Dexie.js), so the app works fully without signal. The app only confirms a save after the data is actually stored.
 - **🖼️ Cloud Photo Storage** – Photos are uploaded once to a private Supabase Storage bucket (one folder per user, protected by a security policy) and downloaded only on devices that don't have them yet. Reports in the cloud store just each photo's ID, caption, and location. Removing a photo, deleting a report, or deleting a project also deletes the photo files from Storage.
 - **🆕 Clean Start for New Users** – New accounts start empty: the profile menu shows "Welcome!" with a **Set Up Profile** option, and the dashboard shows an **Add your first project** screen. Old sample data is removed automatically from devices (only if it was never edited or synced).
-- **✉️ Invite-Only Testing** – Public sign-ups are turned off in Supabase. Testers are invited from **Authentication → Users → Invite user**; the invite link opens a **Set Password** screen, then the dashboard.
+- **✉️ Invite-Only Testing** – Public sign-ups are turned off in Supabase. Testers are added from **Authentication → Users → Add user → Create new user** with a temporary password and **Auto Confirm User** checked; they sign in, then set their own password with **Change Password** in the profile menu. (Invite links also work, but company email scanners can use them up.)
+- **📧 Branded App Emails** – Sign-in emails are sent from **Daily Report Tracker &lt;noreply@k2ktechllc.com&gt;** through Resend (custom SMTP in Supabase), with SPF, DKIM, and DMARC set up on the K2K Tech domain for better delivery.
 - **🗂️ Project Management** – Add, edit, and delete projects (name, code, location, and optional start and end dates, which appear on the report when filled in). The newest project appears as the first tab and opens by default. Deleting a project also deletes its reports, after a confirmation warning. Deleting the last project returns to the "Add your first project" screen.
 - **📅 Smart Report Defaults** – New reports open with today's date (with a calendar picker to change it) and the current local weather, fetched automatically from your location. Both can be edited manually.
 - **🎙️ AI Voice Dictation** – Tap **Record**, speak, and tap **Stop**. The recording is transcribed by OpenAI (`gpt-4o-mini-transcribe`) through a Supabase Edge Function, with a built-in list of construction terms (FF&E, RFI, MEP, punch list, and more) to improve spelling of site language. Works on iPhone (Safari) as well as Chrome and Edge. The OpenAI key stays on the server and is never exposed to the app, and only signed-in users can use the function.
@@ -102,6 +103,18 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key_here
 - Never use the **secret** key in this app.
 - `.env.local` is excluded from Git. For the live site, add the same two variables in **Netlify → Project configuration → Environment variables** (not marked as secret).
 
+### Email Sending (Resend + Cloudflare)
+
+The domain **k2ktechllc.com** is registered at Cloudflare (WHOIS redaction and auto-renew on). App emails are sent through **Resend**:
+
+1. **Resend → Domains → Add Domain** → `k2ktechllc.com` (US East). Resend added its DNS records to Cloudflare automatically: `send` and `rsend` (CNAME) and `resend._domainkey` (TXT). All must be **DNS only** (gray cloud), not proxied.
+2. A DMARC record was added in Cloudflare: TXT, name `_dmarc`, content `v=DMARC1; p=none;`.
+3. **Resend → API Keys** → a key with **Sending access** for `k2ktechllc.com` (never share it or put it in the app).
+4. **Supabase → Authentication → Emails → SMTP Settings** → custom SMTP on: sender `noreply@k2ktechllc.com`, name `Daily Report Tracker`, host `smtp.resend.com`, port `465`, username `resend`, password = the Resend API key.
+5. **Reset password template** (Supabase → Authentication → Emails → Templates): subject "Your Daily Report Tracker reset code", body shows `{{ .Token }}` with no link (a scanner opening a link would also use up the code). **Email OTP Length** is set to 6 under **Authentication → Sign In / Providers → Email**.
+
+> Tip: in Supabase's template editor, click inside the body and press Enter once if the fields don't respond.
+
 ### Voice Dictation (Supabase Edge Function)
 
 The `transcribe` Edge Function is created in the Supabase dashboard (**Edge Functions → Deploy a new function → Via Editor**). Name it `transcribe` *before* the first save, since the first name becomes its web address. Keep **Verify JWT** on so only signed-in users can call it.
@@ -157,7 +170,7 @@ npm run preview
 
 ## 📝 Usage Guide
 
-1. **Sign In** – Accept your invite email and set a password (or sign in if you already have an account). Forgot it? Tap **Forgot password?** to get a reset link by email.
+1. **Sign In** – Accept your invite email and set a password (or sign in if you already have an account). Forgot it? Tap **Forgot password?**, enter your email, and type the 6-digit code from the email (check spam the first time). To change your password while signed in, open the profile menu and tap **Change Password**.
 2. **Profile Setup** – Tap the round profile button at the top right, then **Set Up Profile**, and enter your name, company, and role. They appear on your reports.
 3. **Projects** – Tap **+ Add Project** above the tabs to create a project, optionally with start and end dates (for sequenced projects, use the current sequence's dates). Use the **pencil** next to the project code to edit or delete it.
 4. **Create a Daily Report** – Select a project tab and tap the **Add New Report** button at the bottom of the screen. Your work saves itself as a draft, so you can move between areas and come back to it from the list. Today's date and local weather fill in automatically (allow location access when prompted); change either if needed.
@@ -176,7 +189,7 @@ npm run preview
 - **Older photos:** Reports synced before photo storage was added keep their images inside the report's cloud record. They move to Storage automatically the next time the report is edited and saved.
 - **PDF fonts:** The PDF uses a standard built-in font, so a few special characters outside Western European languages (for example "č", "ć", "đ") may not display correctly.
 - **"Powered by Netlify" badge:** Shown on the free plan for new public projects; removing it requires a paid Netlify plan (or another host). The floating **Add New Report** button is raised to sit above the badge; without the badge, change `bottom-[4.25rem]` to `bottom-5` in `App.jsx`.
-- **Email sending:** Supabase's built-in email service is limited to a few emails per hour, which is fine for testing.
+- **Email delivery:** The K2K Tech domain is new, so the first emails may land in spam (seen with Outlook). Marking them "Not junk" helps, and delivery usually improves over a few weeks as the domain builds a sending history.
 - **Voice dictation:** Accuracy depends on how clearly terms are spoken; the AI cleanup fixes many misheard terms from context, but supers should still review the bullets before saving. Background conversations on a noisy site may be picked up. Holding the phone close or using earbuds with a mic helps.
 - **Offline voice notes:** Notes recorded in a report that is never saved (form cancelled) are discarded after 7 days.
 - **Weather:** Automatic weather requires location permission and an internet connection. Offline, the field stays blank for manual entry.
@@ -193,7 +206,7 @@ npm run preview
 - [x] Accounts and login with Supabase (email & password, Row Level Security)
 - [x] Offline-first cloud sync across devices (automatic, with safe sign-out)
 - [x] Move photos to Supabase Storage (with cleanup of deleted photos)
-- [x] "Forgot password" flow
+- [x] "Forgot password" flow (now a 6-digit code)
 - [x] Remove the temporary backup buttons
 - [x] AI transcription with construction terminology (OpenAI via Supabase Edge Function)
 - [x] Offline recording that transcribes automatically once back online
@@ -209,13 +222,13 @@ npm run preview
 - [x] Pop-up messages moved to the top of the screen
 - [x] Offline voice note reminder and leave-without-saving warning
 - [x] Cleaner report list (title with date below)
+- [x] Change password from the profile menu
+- [x] Reliable sign-in emails for company addresses: 6-digit reset code, sent from noreply@k2ktechllc.com via Resend
 - [x] Automatic updates for home-screen apps, with a version label in the profile menu
 - [x] Report sections with bold headings (AI, report preview, PDF, and offline notes)
 - [x] Automatic drafts (reports save themselves while you work, with a yellow DRAFT label in the list)
 - [x] Cleaner dashboard: header sync icon and profile menu, No signal banner, Add Project link, narrower tabs, smaller project name, floating Add New Report button
 - [ ] Archive finished projects (keep reports, hide tabs), with export options
-- [ ] Change password from the profile menu
-- [ ] Reliable sign-in emails for company addresses (company email scanners can use up invite and reset links before the person clicks them; e.g. send a 6-digit code instead of a link, plus a custom email sender)
 - [ ] Ideas from pilot feedback: daily report reminders, location-based project suggestion, larger-screen layout
 - [x] Hosted deployment on Netlify (accessible from any network)
 - [x] Custom app icons and PWA manifest (installable with its own icon)
