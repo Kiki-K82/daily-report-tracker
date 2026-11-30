@@ -546,7 +546,7 @@ export default function App() {
   }
 
   if (!session) {
-    return <AuthScreen />;
+    return <AuthScreen onRecovery={setIsRecovery} />;
   }
   if (isRecovery) {
     return (

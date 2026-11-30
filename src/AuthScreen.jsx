@@ -2,15 +2,17 @@ import React, { useState } from "react";
 import { supabase } from "./supabase";
 
 // Login / Sign-up / Forgot-password screen shown when no one is signed in
-export default function AuthScreen() {
-  const [mode, setMode] = useState("signin"); // "signin", "signup", or "forgot"
+export default function AuthScreen({ onRecovery }) {
+  const [mode, setMode] = useState("signin"); // "signin", "signup", "forgot", or "code"
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState(""); // the 6-digit code from the reset email
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null); // { type: "error" | "success", text }
 
   const isSignUp = mode === "signup";
   const isForgot = mode === "forgot";
+  const isCode = mode === "code";
 
   const switchMode = (newMode) => {
     setMode(newMode);
@@ -23,14 +25,23 @@ export default function AuthScreen() {
     setMessage(null);
     try {
       if (isForgot) {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin,
-        });
+        // Send a 6-digit code (company email scanners can't use up a code like they do a link)
+        const { error } = await supabase.auth.resetPasswordForEmail(email);
         if (error) throw error;
+        setCode("");
+        setMode("code");
         setMessage({
           type: "success",
-          text: "If an account exists for that email, a password reset link is on its way. Check your inbox (and spam).",
+          text: `If an account exists for ${email}, a 6-digit code is on its way. Check your inbox (and spam).`,
         });
+      } else if (isCode) {
+        // Show the "Set a new password" screen once the code is accepted
+        onRecovery?.(true);
+        const { error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: "recovery" });
+        if (error) {
+          onRecovery?.(false);
+          throw new Error("That code is wrong or has expired. Check the code, or tap Send a new code.");
+        }
       } else if (isSignUp) {
         const { error } = await supabase.auth.signUp({
           email,
@@ -51,8 +62,12 @@ export default function AuthScreen() {
     }
   };
 
-  const subtitle = isForgot ? "Reset your password" : isSignUp ? "Create your account" : "Sign in to your account";
-  const buttonLabel = isForgot ? "Send Reset Link" : isSignUp ? "Create Account" : "Sign In";
+  const subtitle = isCode
+    ? "Enter your code"
+    : isForgot ? "Reset your password" : isSignUp ? "Create your account" : "Sign in to your account";
+  const buttonLabel = isCode
+    ? "Verify Code"
+    : isForgot ? "Send Code" : isSignUp ? "Create Account" : "Sign In";
 
   return (
     <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
@@ -73,24 +88,40 @@ export default function AuthScreen() {
 
         {isForgot && (
           <p className="text-base text-slate-700">
-            Enter the email you signed up with, and we'll send you a link to set a new password.
+            Enter the email you signed up with, and we'll send you a 6-digit code to set a new password.
           </p>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-bold text-slate-700 mb-1">Email</label>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-base focus:ring-2 focus:ring-teal-600 focus:bg-white"
-            />
-          </div>
+          {isCode ? (
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-1">Code from the email</label>
+              <input
+                type="text"
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={10}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-2xl font-bold tracking-[0.4em] text-center focus:ring-2 focus:ring-teal-600 focus:bg-white"
+              />
+            </div>
+          ) : (
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-1">Email</label>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-base focus:ring-2 focus:ring-teal-600 focus:bg-white"
+              />
+            </div>
+          )}
 
-          {!isForgot && (
+          {!isForgot && !isCode && (
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-1">Password</label>
               <input
@@ -124,13 +155,18 @@ export default function AuthScreen() {
           </button>
         </form>
 
-        <p className="text-base text-slate-700 text-center">
-          {isForgot ? (
+        <div className="text-base text-slate-700 text-center space-y-2">
+          {isCode && (
+            <button type="button" onClick={() => switchMode("forgot")} className="block w-full font-bold text-teal-800 hover:underline">
+              Send a new code
+            </button>
+          )}
+          {isForgot || isCode ? (
             <button type="button" onClick={() => switchMode("signin")} className="font-bold text-teal-800 hover:underline">
               Back to sign in
             </button>
           ) : (
-            <>
+            <p>
               {isSignUp ? "Already have an account?" : "New here?"}{" "}
               <button
                 type="button"
@@ -139,9 +175,9 @@ export default function AuthScreen() {
               >
                 {isSignUp ? "Sign in" : "Create an account"}
               </button>
-            </>
+            </p>
           )}
-        </p>
+        </div>
       </div>
     </div>
   );
