@@ -652,6 +652,9 @@ export default function App() {
   // Archived projects are hidden from the tabs (they stay in the cloud until downloaded and deleted)
   const activeProjects = projects.filter((p) => !p.archivedAt);
   const archivedProjects = projects.filter((p) => p.archivedAt);
+  // Archived projects older than a year (reminder to download and delete them)
+  const ONE_YEAR = 365 * 24 * 60 * 60 * 1000; // a year in milliseconds
+  const overdueArchived = archivedProjects.filter((p) => Date.now() - p.archivedAt > ONE_YEAR);
   const activeProject = activeProjects.find((p) => p.id === activeTab) || activeProjects[0];
   // Initials for the profile button (e.g. "Jason Johnson" → "JJ")
   const initials = profile.name
@@ -797,6 +800,21 @@ export default function App() {
       {/* View Switcher: Dashboard View vs. Forms View */}
       {activeView === "dashboard" ? (
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 pt-6 pb-36 space-y-6">
+          {/* Reminder: archived projects older than a year */}
+          {overdueArchived.length > 0 && (
+            <button
+              onClick={() => setIsArchivedOpen(true)}
+              className="w-full text-left flex items-start gap-3 bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-4"
+            >
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-700" />
+              <span className="text-base">
+                <strong>
+                  {overdueArchived.length} archived project{overdueArchived.length > 1 ? "s are" : " is"} over a year old.
+                </strong>{" "}
+                Please download the PDF and delete {overdueArchived.length > 1 ? "them" : "it"} from the app. Tap here to open Archived projects.
+              </span>
+            </button>
+          )}
 
           {/* Shown when there are no projects yet */}
           {activeProjects.length === 0 && (
@@ -1260,6 +1278,9 @@ export default function App() {
                         {count} report{count !== 1 ? "s" : ""} · Archived{" "}
                         {new Date(proj.archivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
                       </p>
+                      {Date.now() - proj.archivedAt > ONE_YEAR && (
+                        <p className="text-sm font-semibold text-red-700">Over 1 year old: please download and delete.</p>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <button
