@@ -24,7 +24,8 @@ import {
   Search,
   LogOut,
   RefreshCw,
-  KeyRound
+  KeyRound,
+  Archive
 } from "lucide-react";
 
 // New accounts start empty: the super fills in their own profile and projects
@@ -384,6 +385,25 @@ export default function App() {
     }
   };
 
+  // --- Archive: hide a finished project from the tabs (its reports stay safe in the cloud) ---
+  const handleArchiveProject = async () => {
+    const message =
+      `Archive "${tempProject.name}"?\n\n` +
+      `It will be hidden from your tabs. You can restore it any time from Archived projects.`;
+    if (!window.confirm(message)) return;
+    try {
+      const archived = { ...tempProject, archivedAt: Date.now() };
+      await db.projects.put({ ...archived, updatedAt: Date.now(), dirty: 1 });
+      setProjects((prev) => prev.map((p) => (p.id === archived.id ? archived : p)));
+      setIsProjectModalOpen(false);
+      showToast("Project archived.");
+      scheduleSync();
+    } catch (err) {
+      console.error(err);
+      showToast("Could not archive project. Please try again.");
+    }
+  };
+
   // --- Sign out (sync first, then clear this device) ---
   const countUnsent = async () => {
     const profile = await db.profile.get("me");
@@ -524,13 +544,16 @@ export default function App() {
     db.reports.where("dirty").equals(1).count().then(setUnsentCount);
   }, [reports, isOnline, isSyncing]);
 
-  const activeProject = projects.find((p) => p.id === activeTab) || projects[0];
+  // Archived projects are hidden from the tabs (they stay in the cloud until downloaded and deleted)
+  const activeProjects = projects.filter((p) => !p.archivedAt);
+  const archivedProjects = projects.filter((p) => p.archivedAt);
+  const activeProject = activeProjects.find((p) => p.id === activeTab) || activeProjects[0];
   // Initials for the profile button (e.g. "Jason Johnson" → "JJ")
   const initials = profile.name
     ? profile.name.trim().split(/\s+/).map((n) => n[0]).join("").slice(0, 2).toUpperCase()
     : "";
   const projectReports = reports
-    .filter((r) => r.projectId === activeTab)
+    .filter((r) => r.projectId === activeProject?.id)
     .filter((r) =>
       r.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       r.date.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -671,7 +694,7 @@ export default function App() {
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 pt-6 pb-36 space-y-6">
 
           {/* Shown when there are no projects yet */}
-          {projects.length === 0 && (
+          {activeProjects.length === 0 && (
             <section className="bg-white rounded-2xl p-8 shadow-sm border border-slate-200 text-center space-y-4">
               <Folder className="w-12 h-12 text-teal-700 mx-auto" />
               <h2 className="text-2xl font-bold text-slate-900">Add your first project</h2>
@@ -688,7 +711,7 @@ export default function App() {
           )}
 
           {/* Project Tabs Section */}
-          {projects.length > 0 && (
+          {activeProjects.length > 0 && (
             <section className="space-y-4">
 
               {/* Add Project link */}
@@ -700,8 +723,8 @@ export default function App() {
               </button>
 
               <div className="flex space-x-2 border-b border-slate-300 overflow-x-auto pb-1 scrollbar-none">
-                {projects.map((proj) => {
-                  const isActive = activeTab === proj.id;
+                {activeProjects.map((proj) => {
+                  const isActive = activeProject?.id === proj.id;
                   const count = reports.filter(r => r.projectId === proj.id).length;
                   return (
                     <button
@@ -830,7 +853,7 @@ export default function App() {
             </section>
           )}
           {/* Floating Add New Report button (raised above the Netlify badge) */}
-          {projects.length > 0 && (
+          {activeProjects.length > 0 && (
             <button
               onClick={() => handleOpenReportForm()}
               className="fixed inset-x-4 bottom-[4.25rem] z-30 mx-auto max-w-md py-4 bg-teal-700 hover:bg-teal-800 active:bg-teal-900 text-white font-bold text-lg rounded-2xl shadow-xl transition flex items-center justify-center gap-2 group"
@@ -1160,7 +1183,7 @@ export default function App() {
                 Optional. For projects done in sequences, you can enter the current sequence's dates.
               </p>
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+              <div className="flex flex-wrap justify-end gap-3 pt-3 border-t border-slate-100">
                 {tempProject.id && (
                   <button
                     type="button"
@@ -1168,6 +1191,15 @@ export default function App() {
                     className="mr-auto flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl hover:bg-red-100 transition"
                   >
                     <Trash2 className="w-4 h-4" /> Delete
+                  </button>
+                )}
+                {tempProject.id && (
+                  <button
+                    type="button"
+                    onClick={handleArchiveProject}
+                    className="flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-xl hover:bg-slate-100 transition"
+                  >
+                    <Archive className="w-4 h-4" /> Archive
                   </button>
                 )}
                 <button

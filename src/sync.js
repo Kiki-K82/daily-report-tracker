@@ -11,6 +11,7 @@ const projectToCloud = (p, userId) => ({
   location: p.location || null,
   start_date: p.startDate || null,
   end_date: p.endDate || null,
+  archived_at: p.archivedAt ? new Date(p.archivedAt).toISOString() : null,
   created_at: new Date(p.createdAt || 0).toISOString(),
   updated_at: new Date(p.updatedAt || Date.now()).toISOString(),
 });
@@ -147,6 +148,7 @@ const projectFromCloud = (p) => ({
   location: p.location || "",
   startDate: p.start_date || "",
   endDate: p.end_date || "",
+  archivedAt: p.archived_at ? Date.parse(p.archived_at) : null,
   createdAt: Date.parse(p.created_at),
   updatedAt: Date.parse(p.updated_at),
   dirty: 0,
