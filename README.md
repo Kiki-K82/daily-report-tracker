@@ -17,6 +17,7 @@ A field-ready, offline-first Progressive Web App (PWA) for construction superint
 - **✉️ Invite-Only Testing** – Public sign-ups are turned off in Supabase. Testers are added from **Authentication → Users → Add user → Create new user** with a temporary password and **Auto Confirm User** checked; they sign in, then set their own password with **Change Password** in the profile menu. (Invite links also work, but company email scanners can use them up.)
 - **📧 Branded App Emails** – Sign-in emails are sent from **Daily Report Tracker &lt;noreply@k2ktechllc.com&gt;** through Resend (custom SMTP in Supabase), with SPF, DKIM, and DMARC set up on the K2K Tech domain for better delivery.
 - **🗂️ Project Management** – Add, edit, and delete projects (name, code, location, and optional start and end dates, which appear on the report when filled in). The newest project appears as the first tab and opens by default. Deleting a project also deletes its reports, after a confirmation warning. Deleting the last project returns to the "Add your first project" screen.
+- **🗄️ Project Archiving** – Finished projects can be **archived** from the Edit Project window: they disappear from the tabs but their reports and photos stay safe in the cloud. An **Archived (n)** link next to + Add Project opens the archived list, where each project can be **restored**, or saved with **Download PDF** as one combined PDF (every report with photos, oldest first, each starting on a new page, with page numbers through the whole file). **Delete Project** only appears after the PDF has been saved, so a project is never removed without a copy, and deleting it removes the project, its reports, and its photos from the app and the cloud. After a year in the archive, a yellow reminder on the dashboard asks the user to download and delete it, every time the app opens, until it's done (nothing is deleted automatically).
 - **📅 Smart Report Defaults** – New reports open with today's date (with a calendar picker to change it) and the current local weather, fetched automatically from your location. Both can be edited manually.
 - **🎙️ AI Voice Dictation** – Tap **Record**, speak, and tap **Stop**. The recording is transcribed by OpenAI (`gpt-4o-mini-transcribe`) through a Supabase Edge Function, with a built-in list of construction terms (FF&E, RFI, MEP, punch list, and more) to improve spelling of site language. Works on iPhone (Safari) as well as Chrome and Edge. The OpenAI key stays on the server and is never exposed to the app, and only signed-in users can use the function.
 - **✨ AI Cleanup** – Each transcript is tidied by an OpenAI text model (`gpt-4o-mini`) into short, professional bullet points: one fact per bullet, counts written as digits ("six people" → "6 people"), part and lot numbers kept exactly as spoken, misheard terms fixed from context (e.g. "epiphany" → "FF&E"), filler and side conversations removed, and every number, name, and location kept exactly. If cleanup fails, the plain transcript is used instead.
@@ -139,6 +140,20 @@ Press **F12 → Application → IndexedDB → DailyReportTrackerDB** to see the 
 
 Cloud data is in the Supabase dashboard under **Table Editor** (`projects`, `reports`, `profiles`). Photo files are under **Storage → photos**, organized as `user-id/report-id/photo-id.jpg`.
 
+**Checking old archived projects:** to see which users are leaving archived projects in the app for more than a year, run this in **Supabase → SQL Editor** (saved as a snippet):
+
+```sql
+-- Archived projects older than a year, per user
+select u.email, count(*) as overdue_archived
+from projects p
+join auth.users u on u.id = p.user_id
+where p.archived_at < now() - interval '1 year'
+group by u.email
+order by overdue_archived desc;
+```
+
+If this list keeps growing, the next step is automatic removal after a grace period (which needs to be stated in the terms of service first).
+
 **Testing sync on one laptop:** An InPrivate/Incognito window has its own storage, so it acts like a second device. Sign in with the same account in both windows.
 
 ## 📱 Testing on Your Phone
@@ -172,7 +187,7 @@ npm run preview
 
 1. **Sign In** – Accept your invite email and set a password (or sign in if you already have an account). Forgot it? Tap **Forgot password?**, enter your email, and type the 6-digit code from the email (check spam the first time). To change your password while signed in, open the profile menu and tap **Change Password**.
 2. **Profile Setup** – Tap the round profile button at the top right, then **Set Up Profile**, and enter your name, company, and role. They appear on your reports.
-3. **Projects** – Tap **+ Add Project** above the tabs to create a project, optionally with start and end dates (for sequenced projects, use the current sequence's dates). Use the **pencil** next to the project code to edit or delete it.
+3. **Projects** – Tap **+ Add Project** above the tabs to create a project, optionally with start and end dates (for sequenced projects, use the current sequence's dates). Use the **pencil** next to the project code to edit, archive, or delete it. When a project is finished, **Archive** it; later, open **Archived**, tap **Download PDF** to keep a full copy, then **Delete Project** to free up space.
 4. **Create a Daily Report** – Select a project tab and tap the **Add New Report** button at the bottom of the screen. Your work saves itself as a draft, so you can move between areas and come back to it from the list. Today's date and local weather fill in automatically (allow location access when prompted); change either if needed.
 5. **Voice Dictation** – Tap **Record**, speak your field observations naturally, then tap **Stop**. The AI turns them into clean bullet points. To add something by hand, tap at the end and press **Enter** for a new bullet. No signal? The note is saved and added automatically once you're back online. Just save the report as usual. Working in sections (e.g. Mechanical, Electrical)? Say the section name before its notes, and each one gets its own heading.
 6. **Photos** – Click **+ Add Site Photo**, then add a caption (e.g., "Foundation Pour – Grid C4").
@@ -228,7 +243,6 @@ npm run preview
 - [x] Report sections with bold headings (AI, report preview, PDF, and offline notes)
 - [x] Automatic drafts (reports save themselves while you work, with a yellow DRAFT label in the list)
 - [x] Cleaner dashboard: header sync icon and profile menu, No signal banner, Add Project link, narrower tabs, smaller project name, floating Add New Report button
-- [ ] Archive finished projects (keep reports, hide tabs), with export options
-- [ ] Ideas from pilot feedback: daily report reminders, location-based project suggestion, larger-screen layout
+- [x] Archive finished projects: restore, download the whole project as one PDF, delete after download, one-year reminder
 - [x] Hosted deployment on Netlify (accessible from any network)
 - [x] Custom app icons and PWA manifest (installable with its own icon)
