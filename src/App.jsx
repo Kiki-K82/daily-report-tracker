@@ -111,6 +111,9 @@ export default function App() {
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false); // profile dropdown open/closed
   const [isArchivedOpen, setIsArchivedOpen] = useState(false); // Archived Projects open/closed
+  const [pdfBusyId, setPdfBusyId] = useState(null);  // project whose PDF is being built
+  const [readyPdf, setReadyPdf] = useState(null);    // { projectId, file } waiting for a second tap (phones)
+  const [downloadedIds, setDownloadedIds] = useState([]); // project IDs whose PDFs have been downloaded
   const [isPasswordOpen, setIsPasswordOpen] = useState(false); // Change Password window open/closed
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -418,6 +421,91 @@ export default function App() {
     } catch (err) {
       console.error(err);
       showToast("Could not restore project. Please try again.");
+    }
+  };
+
+  // --- Download & Delete: save the whole project as one PDF, then remove it ---
+
+  // Phones: open the Share menu. Laptops: download. Returns "done", "cancelled", or "needs-tap".
+  const sharePdfFile = async (file) => {
+    const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
+    if (isTouchDevice && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: file.name });
+        return "done";
+      } catch (err) {
+        if (err.name === "AbortError") return "cancelled";    // the user closed the Share menu
+        if (err.name === "NotAllowedError") return "needs-tap"; // building took too long: ask for one more tap
+        throw err;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return "done";
+  };
+
+  const markDownloaded = (projectId) => {
+    setDownloadedIds((prev) => [...prev, projectId]);
+    showToast("PDF saved. You can now delete the project.");
+  };
+
+  const handleDownloadProject = async (proj) => {
+    setPdfBusyId(proj.id);
+    try {
+      const { buildProjectPdf } = await import("./pdf"); // load the PDF tool only when needed
+      const projReports = reports.filter((r) => r.projectId === proj.id);
+      const blob = await buildProjectPdf({ reports: projReports, project: proj, profile });
+      const safe = (s) => String(s || "").replace(/[\\/:*?"<>|]/g, "").trim();
+      const file = new File([blob], `Daily Reports - ${safe(proj.name)}.pdf`, { type: "application/pdf" });
+      const result = await sharePdfFile(file);
+      if (result === "needs-tap") setReadyPdf({ projectId: proj.id, file });
+      if (result === "done") markDownloaded(proj.id);
+    } catch (err) {
+      console.error("Project PDF failed:", err);
+      showToast("Could not create the PDF. Please try again.");
+    } finally {
+      setPdfBusyId(null);
+    }
+  };
+
+  // Second tap on phones: share the PDF that's already built
+  const handleShareReadyPdf = async () => {
+    try {
+      const result = await sharePdfFile(readyPdf.file);
+      if (result === "done") {
+        markDownloaded(readyPdf.projectId);
+        setReadyPdf(null);
+      }
+    } catch (err) {
+      console.error(err);
+      showToast("Could not open the Share menu.");
+    }
+  };
+
+  const handleDeleteArchivedProject = async (proj) => {
+    const count = reports.filter((r) => r.projectId === proj.id).length;
+    const message =
+      `Delete "${proj.name}" and its ${count} report(s) from the app and the cloud?\n\n` +
+      `Make sure the PDF is saved. This cannot be undone.`;
+    if (!window.confirm(message)) return;
+    try {
+      await db.transaction("rw", db.projects, db.reports, db.deletions, async () => {
+        await db.reports.where("projectId").equals(proj.id).delete();
+        await db.projects.delete(proj.id);
+        await db.deletions.add({ table: "projects", id: proj.id });
+      });
+      setProjects((prev) => prev.filter((p) => p.id !== proj.id));
+      setReports((prev) => prev.filter((r) => r.projectId !== proj.id));
+      if (archivedProjects.length <= 1) setIsArchivedOpen(false);
+      showToast("Project deleted.");
+      scheduleSync();
+    } catch (err) {
+      console.error(err);
+      showToast("Could not delete project. Please try again.");
     }
   };
 
@@ -1147,45 +1235,79 @@ export default function App() {
       )}
 
       {/* Archived Projects Modal */}
-{isArchivedOpen && (
-  <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5 border border-slate-200 max-h-[85vh] overflow-y-auto">
-      <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-        <h3 className="font-bold text-lg text-slate-900">Archived Projects</h3>
-        <button onClick={() => setIsArchivedOpen(false)} className="text-slate-400 hover:text-slate-600">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
-
-      <p className="text-sm text-slate-600">
-        Archived projects are hidden from your tabs. Their reports and photos are kept until you download and delete them.
-      </p>
-
-      <div className="space-y-3">
-        {archivedProjects.map((proj) => {
-          const count = reports.filter((r) => r.projectId === proj.id).length;
-          return (
-            <div key={proj.id} className="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-3">
-              <div>
-                <p className="font-bold text-slate-900 leading-snug">{proj.name}</p>
-                <p className="text-sm text-slate-600">
-                  {count} report{count !== 1 ? "s" : ""} · Archived{" "}
-                  {new Date(proj.archivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                </p>
-              </div>
-              <button
-                onClick={() => handleRestoreProject(proj)}
-                className="px-4 py-2 text-sm font-semibold text-teal-800 bg-white border border-slate-300 rounded-xl hover:bg-teal-50 transition"
-              >
-                Restore
+      {isArchivedOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5 border border-slate-200 max-h-[85vh] overflow-y-auto">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-lg text-slate-900">Archived Projects</h3>
+              <button onClick={() => setIsArchivedOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
               </button>
             </div>
-          );
-        })}
-      </div>
-    </div>
-  </div>
-)}
+
+            <p className="text-sm text-slate-600">
+              Archived projects are hidden from your tabs. Their reports and photos are kept until you download and delete them.
+            </p>
+
+            <div className="space-y-3">
+              {archivedProjects.map((proj) => {
+                const count = reports.filter((r) => r.projectId === proj.id).length;
+                return (
+                  <div key={proj.id} className="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-3">
+                    <div>
+                      <p className="font-bold text-slate-900 leading-snug">{proj.name}</p>
+                      <p className="text-sm text-slate-600">
+                        {count} report{count !== 1 ? "s" : ""} · Archived{" "}
+                        {new Date(proj.archivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => handleRestoreProject(proj)}
+                        className="px-4 py-2 text-sm font-semibold text-teal-800 bg-white border border-slate-300 rounded-xl hover:bg-teal-50 transition"
+                      >
+                        Restore
+                      </button>
+
+                      {readyPdf?.projectId === proj.id ? (
+                        <button
+                          onClick={handleShareReadyPdf}
+                          className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-white bg-teal-700 rounded-xl hover:bg-teal-800 transition"
+                        >
+                          <Download className="w-4 h-4" /> Share PDF
+                        </button>
+                      ) : (
+                        count > 0 && (
+                          <button
+                            onClick={() => handleDownloadProject(proj)}
+                            disabled={pdfBusyId !== null}
+                            className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-white bg-teal-700 rounded-xl hover:bg-teal-800 disabled:opacity-60 transition"
+                          >
+                            <Download className="w-4 h-4" /> {pdfBusyId === proj.id ? "Creating PDF..." : "Download PDF"}
+                          </button>
+                        )
+                      )}
+
+                      {(downloadedIds.includes(proj.id) || count === 0) && (
+                        <button
+                          onClick={() => handleDeleteArchivedProject(proj)}
+                          className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl hover:bg-red-100 transition"
+                        >
+                          <Trash2 className="w-4 h-4" /> Delete Project
+                        </button>
+                      )}
+                    </div>
+
+                    {count > 0 && !downloadedIds.includes(proj.id) && (
+                      <p className="text-sm text-slate-500">Download the PDF first to delete this project.</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Project Add/Edit Modal */}
       {isProjectModalOpen && (

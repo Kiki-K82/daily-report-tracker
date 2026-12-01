@@ -50,8 +50,8 @@ function preparePhoto(url, maxSize = 1200, quality = 0.72) {
   });
 }
 
-export async function buildReportPdf({ report, project, profile }) {
-  const doc = new jsPDF({ unit: "pt", format: "letter" });
+// Draw one report into the PDF, starting on the current page
+async function drawReport(doc, { report, project, profile }) {
   const projectName = (project?.name || "").toUpperCase();
   let y = MARGIN; // current position down the page
 
@@ -208,7 +208,10 @@ export async function buildReportPdf({ report, project, profile }) {
     }
   }
 
-  // ---------- Page numbers on every page ----------
+}
+
+// Page numbers on every page ("Page X of Y")
+function addPageNumbers(doc) {
   const total = doc.getNumberOfPages();
   for (let p = 1; p <= total; p++) {
     doc.setPage(p);
@@ -217,6 +220,24 @@ export async function buildReportPdf({ report, project, profile }) {
     doc.setTextColor(...SLATE_500);
     doc.text(`Page ${p} of ${total}`, PAGE_W / 2, PAGE_H - 24, { align: "center" });
   }
+}
 
+// One report (the Export PDF button)
+export async function buildReportPdf({ report, project, profile }) {
+  const doc = new jsPDF({ unit: "pt", format: "letter" });
+  await drawReport(doc, { report, project, profile });
+  addPageNumbers(doc);
+  return doc.output("blob");
+}
+
+// A whole project: every report, oldest first, each starting on a new page
+export async function buildProjectPdf({ reports, project, profile }) {
+  const doc = new jsPDF({ unit: "pt", format: "letter" });
+  const sorted = [...reports].sort((a, b) => new Date(a.date) - new Date(b.date));
+  for (let i = 0; i < sorted.length; i++) {
+    if (i > 0) doc.addPage();
+    await drawReport(doc, { report: sorted[i], project, profile });
+  }
+  addPageNumbers(doc);
   return doc.output("blob");
 }
