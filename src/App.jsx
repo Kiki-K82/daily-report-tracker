@@ -110,6 +110,7 @@ export default function App() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false); // profile dropdown open/closed
+  const [isArchivedOpen, setIsArchivedOpen] = useState(false); // Archived Projects open/closed
   const [isPasswordOpen, setIsPasswordOpen] = useState(false); // Change Password window open/closed
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -401,6 +402,22 @@ export default function App() {
     } catch (err) {
       console.error(err);
       showToast("Could not archive project. Please try again.");
+    }
+  };
+
+  // --- Restore: bring an archived project back to the tabs ---
+  const handleRestoreProject = async (project) => {
+    try {
+      const restored = { ...project, archivedAt: null };
+      await db.projects.put({ ...restored, updatedAt: Date.now(), dirty: 1 });
+      setProjects((prev) => prev.map((p) => (p.id === restored.id ? restored : p)));
+      setActiveTab(restored.id); // open the restored project
+      if (archivedProjects.length <= 1) setIsArchivedOpen(false); // close the window if none are left
+      showToast(`"${restored.name}" restored.`);
+      scheduleSync();
+    } catch (err) {
+      console.error(err);
+      showToast("Could not restore project. Please try again.");
     }
   };
 
@@ -707,6 +724,14 @@ export default function App() {
               >
                 <Plus className="w-5 h-5" /> Add Project
               </button>
+              {archivedProjects.length > 0 && (
+                <button
+                  onClick={() => setIsArchivedOpen(true)}
+                  className="block mx-auto text-base font-semibold text-slate-600 hover:text-slate-800 underline"
+                >
+                  View archived projects ({archivedProjects.length})
+                </button>
+              )}
             </section>
           )}
 
@@ -714,13 +739,23 @@ export default function App() {
           {activeProjects.length > 0 && (
             <section className="space-y-4">
 
-              {/* Add Project link */}
-              <button
-                onClick={handleOpenAddProject}
-                className="flex items-center gap-1.5 px-1 py-2 text-base font-semibold text-teal-700 hover:text-teal-900 transition"
-              >
-                <Plus className="w-5 h-5" /> Add Project
-              </button>
+              {/* Add Project and Archived links */}
+              <div className="flex items-center justify-between">
+                <button
+                  onClick={handleOpenAddProject}
+                  className="flex items-center gap-1.5 px-1 py-2 text-base font-semibold text-teal-700 hover:text-teal-900 transition"
+                >
+                  <Plus className="w-5 h-5" /> Add Project
+                </button>
+                {archivedProjects.length > 0 && (
+                  <button
+                    onClick={() => setIsArchivedOpen(true)}
+                    className="flex items-center gap-1.5 px-1 py-2 text-base font-semibold text-slate-600 hover:text-slate-800 transition"
+                  >
+                    <Archive className="w-5 h-5" /> Archived ({archivedProjects.length})
+                  </button>
+                )}
+              </div>
 
               <div className="flex space-x-2 border-b border-slate-300 overflow-x-auto pb-1 scrollbar-none">
                 {activeProjects.map((proj) => {
@@ -1110,6 +1145,47 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Archived Projects Modal */}
+{isArchivedOpen && (
+  <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5 border border-slate-200 max-h-[85vh] overflow-y-auto">
+      <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+        <h3 className="font-bold text-lg text-slate-900">Archived Projects</h3>
+        <button onClick={() => setIsArchivedOpen(false)} className="text-slate-400 hover:text-slate-600">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      <p className="text-sm text-slate-600">
+        Archived projects are hidden from your tabs. Their reports and photos are kept until you download and delete them.
+      </p>
+
+      <div className="space-y-3">
+        {archivedProjects.map((proj) => {
+          const count = reports.filter((r) => r.projectId === proj.id).length;
+          return (
+            <div key={proj.id} className="border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-3">
+              <div>
+                <p className="font-bold text-slate-900 leading-snug">{proj.name}</p>
+                <p className="text-sm text-slate-600">
+                  {count} report{count !== 1 ? "s" : ""} · Archived{" "}
+                  {new Date(proj.archivedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                </p>
+              </div>
+              <button
+                onClick={() => handleRestoreProject(proj)}
+                className="px-4 py-2 text-sm font-semibold text-teal-800 bg-white border border-slate-300 rounded-xl hover:bg-teal-50 transition"
+              >
+                Restore
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  </div>
+)}
 
       {/* Project Add/Edit Modal */}
       {isProjectModalOpen && (
