@@ -209,11 +209,23 @@ export default function App() {
   const handleOpenReportForm = (report = null) => {
     setSelectedReport(report);
     setActiveView("report_form");
+    window.history.pushState({ view: "report_form" }, ""); // so the browser's Back button returns here
   };
 
   const handleOpenViewReport = (report) => {
     setSelectedReport(report);
     setActiveView("view_report");
+    window.history.pushState({ view: "view_report" }, "");
+  };
+
+  // In-app Back buttons step back the same way as the browser's Back button
+  const goBack = () => {
+    if (window.history.state?.view) {
+      window.history.back();
+    } else {
+      setSelectedReport(null);
+      setActiveView("dashboard");
+    }
   };
 
   const handleDeleteReport = async (id, title) => {
@@ -260,6 +272,7 @@ export default function App() {
       scheduleSync();
       setSelectedReport(finished);
       setActiveView("view_report");
+      window.history.replaceState({ view: "view_report" }, ""); // Back skips the finished form
     } catch (err) {
       console.error(err);
       showToast("Save failed: storage may be full. Report not saved.");
@@ -644,6 +657,17 @@ export default function App() {
     };
   }, []);
 
+  // Browser Back / Forward: show the screen that was recorded in the history
+  useEffect(() => {
+    const onPopState = (e) => {
+      const view = e.state?.view || "dashboard";
+      setActiveView(view);
+      if (view === "dashboard") setSelectedReport(null);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
   // Count reports saved on this phone that haven't reached the cloud yet
   useEffect(() => {
     db.reports.where("dirty").equals(1).count().then(setUnsentCount);
@@ -1013,14 +1037,14 @@ export default function App() {
           showToast={showToast}
           onSave={handleSaveReport}
           onAutoSave={handleAutoSave}
-          onCancel={() => setActiveView("dashboard")}
+          onCancel={goBack}
         />
       ) : (
         /* Detailed Report PDF Preview View */
         <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
-              onClick={() => setActiveView("dashboard")}
+              onClick={goBack}
               className="flex items-center gap-2 text-sm font-bold text-teal-800 hover:text-teal-900 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-2xs"
             >
               <ArrowLeft className="w-4 h-4" /> Back to Dashboard
@@ -1679,8 +1703,10 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
     autoSaveTimer.current = setTimeout(saveDraftNow, 1500);
   }, [title, date, weather, bullets, photos, pendingNotes]);
 
-  // Stop the timer when the form closes
-  useEffect(() => () => clearTimeout(autoSaveTimer.current), []);
+  // When the form closes (including the browser's Back button), save any changes still waiting
+  const saveDraftRef = React.useRef(saveDraftNow);
+  saveDraftRef.current = saveDraftNow; // always points to the latest version
+  useEffect(() => () => saveDraftRef.current(), []);
 
   // Warn before leaving a new, unsaved report that has voice notes waiting
   const confirmLeave = () =>
