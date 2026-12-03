@@ -11,6 +11,7 @@ A field-ready, offline-first Progressive Web App (PWA) for construction superint
 - **🔐 Accounts & Login** – Email and password sign-up with email confirmation (Supabase Auth), plus **Forgot password**: a **6-digit code** is emailed, entered in the app, and followed by a Set New Password screen. A code is used instead of a link because company email scanners often open links before the person does, which uses them up. Signed-in users can also **Change Password** from the profile menu (at least 8 characters; needs a connection). Users stay signed in on their device, and the sign-in check works offline. Row Level Security ensures each user can only see and change their own data.
 - **☁️ Offline-First Cloud Sync** – Every change is saved on the device first, marked as unsent, and synced to Supabase automatically: when the app opens, a few seconds after each change, when the connection returns after a dead zone, and every 5 minutes (plus a **sync button** in the header). Changes from other devices are downloaded, the newest version wins, and unsent local edits are never overwritten. Deletions sync too.
 - **🚪 Safe Sign-Out** – Signing out sends any unsent changes first, warns if something couldn't be sent, then clears the device so the next person can't see the previous user's reports. Data returns automatically on the next sign-in.
+- **🗑️ Delete My Account** – At the bottom of **Edit Profile**, users can permanently delete their account after typing "delete" (any capitalization) to confirm; the button stays gray until then and turns red when ready. A secure server function removes all their photos, reports, projects, profile, and login from the cloud, then the app clears the device and returns to the sign-in screen. The app suggests downloading project PDFs first. (Required by the Apple App Store and Google Play.)
 - **💾 Offline Storage with IndexedDB** – Profiles, reports, and photos are stored on the device in IndexedDB (via Dexie.js), so the app works fully without signal. The app only confirms a save after the data is actually stored.
 - **🖼️ Cloud Photo Storage** – Photos are uploaded once to a private Supabase Storage bucket (one folder per user, protected by a security policy) and downloaded only on devices that don't have them yet. Reports in the cloud store just each photo's ID, caption, and location. Removing a photo, deleting a report, or deleting a project also deletes the photo files from Storage.
 - **🆕 Clean Start for New Users** – New accounts start empty: the profile menu shows "Welcome!" with a **Set Up Profile** option, and the dashboard shows an **Add your first project** screen. Old sample data is removed automatically from devices (only if it was never edited or synced).
@@ -69,8 +70,11 @@ daily-report-tracker/
 │   ├── sync.js            # Offline-first cloud sync (send & receive)
 │   ├── voiceQueue.js      # Offline voice notes: transcribe when back online
 │   ├── pdf.js             # Builds the Daily Report PDF (jsPDF)
-│   ├── main.jsx           # Application entry point
+│   ├── main.jsx           # Application entry point (and automatic update checks)
 │   └── index.css          # Tailwind directives & @media print styles
+├── supabase/functions/    # Backup copies of the Edge Functions (deployed in the Supabase dashboard)
+│   ├── transcribe/index.ts      # Voice note → transcript → clean bullets and section headings
+│   └── delete-account/index.ts  # Deletes the signed-in user's account and all their data
 ├── .env.local             # Supabase settings (not committed to Git)
 ├── vite.config.js         # Vite config with Tailwind CSS v4 & PWA plugin
 ├── package.json
@@ -124,6 +128,12 @@ The `transcribe` Edge Function is created in the Supabase dashboard (**Edge Func
 Store the OpenAI API key under **Edge Functions → Secrets** as `OPENAI_API_KEY`. Never put this key in the app, `.env.local`, or Netlify. Use a low spending limit and keep auto-recharge off while testing.
 
 To improve recognition of site terms, edit the `CONSTRUCTION_TERMS` list in the function and redeploy. The cleanup rules are in `CLEANUP_INSTRUCTIONS`, written in plain English, and can be adjusted the same way. A backup copy of the function's code is kept in `supabase/functions/transcribe/index.ts`. Update it whenever the function is changed in Supabase.
+
+### Delete Account (Supabase Edge Function)
+
+The `delete-account` Edge Function is created the same way (named `delete-account` before the first save, **Verify JWT** on). It reads who is calling from their own sign-in, so it can only delete that person's account. It uses Supabase's admin key from the built-in `SUPABASE_SECRET_KEYS` secret (the `default` key), which exists only on the server; the older `SUPABASE_SERVICE_ROLE_KEY` is deprecated and isn't used. Backup copy: `supabase/functions/delete-account/index.ts`.
+
+> Always test account deletion with a test user (**Authentication → Users → Add user**, Auto Confirm on), never a real account.
 
 Then start the app:
 
@@ -195,6 +205,7 @@ npm run preview
 7. **Save & Export** – Click **Save Report**. The finished report opens immediately. Click **Export PDF Report**: on a phone, choose Mail, Messages, or Files from the Share menu (if the button changes to **Share PDF**, tap it once more); on a laptop, the PDF downloads. Use **Edit Report** to make changes.
 8. **Sync** – Happens automatically. Tap the **sync icon** at the top right to sync immediately. With no signal, a yellow banner shows how many reports are waiting. Sign in on another device to see the same reports.
 9. **Sign Out** – Tap the profile button, then **Sign Out**. It sends unsent changes, then clears the device. Your data stays in the cloud.
+10. **Delete Account** – In **Edit Profile**, type "delete" and tap **Delete my account** to permanently remove your account and all your data. Download any project PDFs you want to keep first.
 
 ![Daily report view](docs/reportpage.png)
 
@@ -244,6 +255,7 @@ npm run preview
 - [x] Report sections with bold headings (AI, report preview, PDF, and offline notes)
 - [x] Automatic drafts (reports save themselves while you work, with a yellow DRAFT label in the list)
 - [x] Cleaner dashboard: header sync icon and profile menu, No signal banner, Add Project link, narrower tabs, smaller project name, floating Add New Report button
+- [x] Delete my account (secure server function, removes all data and the login)
 - [x] Browser Back button moves between app screens (and saves a waiting draft)
 - [x] Archive finished projects: restore, download the whole project as one PDF, delete after download, one-year reminder
 - [x] Hosted deployment on Netlify (accessible from any network)

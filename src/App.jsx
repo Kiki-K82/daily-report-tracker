@@ -109,6 +109,8 @@ export default function App() {
   const [reports, setReports] = useState([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(""); // profile delete confirmation
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false); // true while the account is being deleted
   const [isMenuOpen, setIsMenuOpen] = useState(false); // profile dropdown open/closed
   const [isArchivedOpen, setIsArchivedOpen] = useState(false); // Archived Projects open/closed
   const [pdfBusyId, setPdfBusyId] = useState(null);  // project whose PDF is being built
@@ -313,6 +315,7 @@ export default function App() {
 
   const handleOpenEditProfile = () => {
     setTempProfile({ ...profile });
+    setDeleteConfirm(""); // start with an empty confirmation box
     setIsEditProfileOpen(true);
   };
 
@@ -573,6 +576,41 @@ export default function App() {
       return;
     }
     window.location.reload();
+  };
+
+  // --- Delete my account: removes everything from the cloud, then clears this device ---
+  // "delete", "Delete", or "DELETE" all work (extra spaces are ignored)
+  const canDelete = deleteConfirm.trim().toUpperCase() === "DELETE";
+  const handleDeleteAccount = async () => {
+    if (!canDelete) return;
+    if (!navigator.onLine) {
+      setIsEditProfileOpen(false);
+      showToast("No signal. Deleting your account needs a connection.");
+      return;
+    }
+    setIsDeletingAccount(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("delete-account", { method: "POST" });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+
+      // Clear this device, the same as signing out
+      clearTimeout(syncTimerRef.current);
+      await db.transaction("rw", [db.reports, db.projects, db.profile, db.deletions, db.voiceNotes], async () => {
+        await db.reports.clear();
+        await db.projects.clear();
+        await db.profile.clear();
+        await db.deletions.clear();
+        await db.voiceNotes.clear();
+      });
+      await supabase.auth.signOut({ scope: "local" }); // the login no longer exists, so only clear it here
+      window.location.reload();
+    } catch (err) {
+      console.error("Delete account failed:", err);
+      setIsDeletingAccount(false);
+      setIsEditProfileOpen(false);
+      showToast("Could not delete your account. Please try again.");
+    }
   };
 
   // Reload what's on screen from the local database (after a sync)
@@ -1154,7 +1192,7 @@ export default function App() {
       {/* Profile Edit Modal */}
       {isEditProfileOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5 border border-slate-200">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5 border border-slate-200 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="font-bold text-lg text-slate-900">Edit Profile Info</h3>
               <button onClick={() => setIsEditProfileOpen(false)} className="text-slate-400 hover:text-slate-600">
@@ -1211,6 +1249,35 @@ export default function App() {
                 </button>
               </div>
             </form>
+            {/* Delete my account */}
+            <div className="border-t border-slate-200 pt-4 space-y-3">
+              <h4 className="font-bold text-red-700">Delete my account</h4>
+              <p className="text-sm text-slate-600">
+                This permanently deletes your account and all your projects, reports, and photos, from this phone and the cloud.
+                It cannot be undone. To keep a copy, archive each project and use <strong>Download PDF</strong> first.
+              </p>
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-1">Type "delete" to confirm</label>
+                <input
+                  type="text"
+                  autoCapitalize="characters"
+                  value={deleteConfirm}
+                  onChange={(e) => setDeleteConfirm(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-base font-medium focus:ring-2 focus:ring-red-500 focus:bg-white"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleDeleteAccount}
+                disabled={!canDelete || isDeletingAccount}
+                className={`w-full py-3 font-bold text-base rounded-xl transition ${canDelete && !isDeletingAccount
+                    ? "bg-red-600 hover:bg-red-700 text-white"
+                    : "bg-slate-200 text-slate-500 cursor-not-allowed"
+                  }`}
+              >
+                {isDeletingAccount ? "Deleting..." : "Delete my account"}
+              </button>
+            </div>
           </div>
         </div>
       )}
