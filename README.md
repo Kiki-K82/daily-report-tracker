@@ -2,6 +2,8 @@
 
 A field-ready, offline-first Progressive Web App (PWA) for construction superintendents and project managers. Log daily site activity, dictate field notes hands-free with voice recognition, document job site photos with captions, and export clean PDF daily reports.
 
+**Live app:** [app.k2ktechllc.com](https://app.k2ktechllc.com) · by K2K Tech LLC
+
 ![Daily Report Tracker dashboard](docs/dashboard.png)
 
 ## 🌟 Key Features
@@ -43,7 +45,7 @@ A field-ready, offline-first Progressive Web App (PWA) for construction superint
 | Icons | Lucide React |
 | Offline Storage | IndexedDB via Dexie.js |
 | Backend & Auth | Supabase (Postgres, Auth, Row Level Security, Storage) via `@supabase/supabase-js` |
-| Hosting | Netlify (auto-deploys from GitHub `main`) |
+| Hosting | Netlify (auto-deploys from GitHub `main`), custom domain `app.k2ktechllc.com` |
 | PWA / Offline | vite-plugin-pwa (service worker) |
 | Weather | Open-Meteo API (free, no API key) + browser Geolocation |
 | Photo Processing | Browser Canvas API (resize & compress) + heic2any (HEIC → JPEG) |
@@ -108,6 +110,23 @@ VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key_here
 - Use the base URL only (no `/rest/v1/` at the end).
 - Never use the **secret** key in this app.
 - `.env.local` is excluded from Git. For the live site, add the same two variables in **Netlify → Project configuration → Environment variables** (not marked as secret).
+
+### Custom Domain (app.k2ktechllc.com)
+
+The app is served at **https://app.k2ktechllc.com** (the old `daily-report-tracker.netlify.app` address forwards there).
+
+1. **Netlify → Domain management → Add a domain** → `app.k2ktechllc.com`. Because the domain is registered elsewhere, Netlify first asked for a **TXT record** to prove ownership (added in Cloudflare with the Host and Value Netlify showed).
+2. **Cloudflare → DNS → Records**: CNAME, name `app`, target `daily-report-tracker.netlify.app`, **DNS only** (gray cloud). If it's proxied (orange), Netlify can't issue its certificate.
+3. Netlify issued the free **HTTPS certificate** (Let's Encrypt) once the record was visible. Until then, the browser shows a "not private / ERR_CERT_COMMON_NAME_INVALID" warning; that's expected and goes away on its own (it took about an hour). Netlify made the new address the **primary domain** automatically.
+4. **Supabase → Authentication → URL Configuration**: Site URL `https://app.k2ktechllc.com`; Redirect URLs `https://app.k2ktechllc.com/**`, `https://daily-report-tracker.netlify.app/**`, and `http://localhost:5173`.
+
+**Moving users to the new address:** each web address keeps its own saved data and login in the browser, so users open the old app once with signal and tap **sync**, delete the old home-screen icon (if any), then sign in at app.k2ktechllc.com and add it to the home screen again. Their projects and reports come back from the cloud.
+
+### Company Email (Cloudflare Email Routing)
+
+**admin@k2ktechllc.com** (used for the Apple Developer account) and **support@k2ktechllc.com** forward to the owner's inbox through Cloudflare's free **Email Routing** (Cloudflare → k2ktechllc.com → Email → Email Routing). Activating it added 3 MX records and two TXT records (`v=spf1...` and a Cloudflare `v=DKIM1` key) for the main domain; these don't conflict with Resend's records on `send`/`rsend`.
+
+> Order matters in Cloudflare: first add and verify the **destination address** (your inbox), then create the **routing rule** (email pattern → Send to an email → destination). This only receives mail; replying *from* these addresses would need a separate setup.
 
 ### Email Sending (Resend + Cloudflare)
 
@@ -211,6 +230,7 @@ npm run preview
 
 ## ⚠️ Known Limitations
 
+- **Old address:** Home-screen apps installed from `daily-report-tracker.netlify.app` keep working from their saved copy but no longer receive updates; users need to move to app.k2ktechllc.com once (see **Custom Domain**).
 - **Updating from older versions:** Phones that installed the app before automatic updates were added (Nov 20, 2026) need one manual update: open the app with signal and tap the sync icon, delete the home-screen icon, delete the netlify.app website data in Settings → Safari → Advanced → Website Data, then open the site in Safari, sign in, and add it to the home screen again. After that, updates arrive on their own.
 - **Reload during an update:** Unsaved changes to a *finished* report being edited at the exact moment an update reloads the app can be lost (new reports and drafts are saved automatically).
 - **Older photos:** Reports synced before photo storage was added keep their images inside the report's cloud record. They move to Storage automatically the next time the report is edited and saved.
@@ -259,4 +279,5 @@ npm run preview
 - [x] Browser Back button moves between app screens (and saves a waiting draft)
 - [x] Archive finished projects: restore, download the whole project as one PDF, delete after download, one-year reminder
 - [x] Hosted deployment on Netlify (accessible from any network)
+- [x] Official address app.k2ktechllc.com, with admin@ and support@ company email
 - [x] Custom app icons and PWA manifest (installable with its own icon)
