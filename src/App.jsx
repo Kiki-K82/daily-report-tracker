@@ -31,6 +31,9 @@ import {
 // New accounts start empty: the super fills in their own profile and projects
 const DEFAULT_PROFILE = { name: "", company: "", role: "" };
 
+// Longest single voice note (in seconds), in case someone forgets to tap Stop
+const MAX_RECORDING_SECONDS = 10 * 60; // 10 minutes
+
 // IDs of the old sample data, used once to clean it off devices
 const SAMPLE_PROJECT_IDS = ["proj-1", "proj-2", "proj-3"];
 const SAMPLE_REPORT_IDS = ["rep-101", "rep-102", "rep-103"];
@@ -1624,6 +1627,8 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
   // Voice Recording State
   const [isRecording, setIsRecording] = useState(false);
   const [isConsentOpen, setIsConsentOpen] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const recordTimerRef = React.useRef(null); // the timer that counts seconds while recording
   const [isTranscribing, setIsTranscribing] = useState(false);
   const mediaRecorderRef = React.useRef(null); // the active recorder
   const chunksRef = React.useRef([]);          // pieces of audio while recording
@@ -1730,6 +1735,7 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
       recorder.onstop = () => {
+        clearInterval(recordTimerRef.current); // stop the timer
         stream.getTracks().forEach((t) => t.stop()); // turn the microphone off
         setIsRecording(false);
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
@@ -1737,6 +1743,8 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
       };
       recorder.start();
       mediaRecorderRef.current = recorder;
+      setRecordSeconds(0);
+      recordTimerRef.current = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
       setIsRecording(true);
     } catch (err) {
       console.error(err);
@@ -1767,6 +1775,20 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
       rec.stop();
     }
   };
+
+  // Stop automatically at the limit, and transcribe what was recorded
+  useEffect(() => {
+    if (isRecording && recordSeconds >= MAX_RECORDING_SECONDS) {
+      mediaRecorderRef.current?.stop();
+      showToast("Recording stopped at 10 minutes. Tap Record again to keep going.");
+    }
+  }, [recordSeconds, isRecording]);
+
+  // Leaving the form (including the browser's Back button): stop the timer and the microphone
+  useEffect(() => () => {
+    clearInterval(recordTimerRef.current);
+    cancelRecording();
+  }, []);
 
   // Pressing Enter in the notes box starts a new bullet automatically
   const handleBulletsKeyDown = (e) => {
@@ -1927,6 +1949,16 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
             <p className="text-base text-slate-100 max-w-md mx-auto mt-1">
               {isRecording ? "Speak naturally into your microphone. Text will append below automatically." : "Tap record and speak site notes naturally to generate bullet points."}
             </p>
+            {isRecording && (
+              <p className={`text-2xl font-bold tabular-nums mt-2 ${recordSeconds >= MAX_RECORDING_SECONDS - 60 ? "text-amber-300" : "text-white"}`}>
+                {formatTime(recordSeconds)} <span className="text-base font-medium text-red-200">/ {formatTime(MAX_RECORDING_SECONDS)}</span>
+              </p>
+            )}
+            {isRecording && recordSeconds >= MAX_RECORDING_SECONDS - 60 && (
+              <p className="text-sm text-amber-200">
+                Recording will stop automatically in {MAX_RECORDING_SECONDS - recordSeconds} seconds.
+              </p>
+            )}
           </div>
           <div className="pt-2">
             <button
@@ -2089,6 +2121,13 @@ function toDisplay(isoDate) {
   return new Date(isoDate + "T00:00:00").toLocaleDateString("en-US", {
     month: "short", day: "numeric", year: "numeric",
   });
+}
+
+// Seconds to "m:ss" (e.g. 155 → "2:35")
+function formatTime(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60);
+  const s = String(totalSeconds % 60).padStart(2, "0");
+  return `${m}:${s}`;
 }
 
 // --- Weather helper: turns Open-Meteo weather codes into words ---
