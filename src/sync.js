@@ -117,6 +117,7 @@ export async function pushChanges(userId) {
       name: profile.name,
       company: profile.company,
       role: profile.role,
+      ai_consent_at: profile.aiConsentAt ? new Date(profile.aiConsentAt).toISOString() : null,
       updated_at: new Date(profile.updatedAt || Date.now()).toISOString(),
     });
     if (error) throw error;
@@ -216,6 +217,7 @@ export async function pullChanges() {
       name: cloudProfile.name,
       company: cloudProfile.company,
       role: cloudProfile.role,
+      aiConsentAt: cloudProfile.ai_consent_at ? Date.parse(cloudProfile.ai_consent_at) : null,
       updatedAt: Date.parse(cloudProfile.updated_at),
       dirty: 0,
     });

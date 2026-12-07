@@ -319,6 +319,21 @@ export default function App() {
     setIsEditProfileOpen(true);
   };
 
+  // --- AI voice consent (saved to the profile, so it's asked once per account) ---
+  const handleSetAiConsent = async (agreed) => {
+    const updated = { ...profile, aiConsentAt: agreed ? Date.now() : null };
+    try {
+      await db.profile.put({ id: "me", ...updated, updatedAt: Date.now(), dirty: 1 });
+      setProfile(updated);
+      scheduleSync();
+      return true;
+    } catch (err) {
+      console.error(err);
+      showToast("Could not save your choice. Please try again.");
+      return false;
+    }
+  };
+
   // --- Change password (needs signal: the password is saved in the cloud) ---
   const handleOpenChangePassword = () => {
     setNewPassword("");
@@ -1075,6 +1090,7 @@ export default function App() {
           showToast={showToast}
           onSave={handleSaveReport}
           onAutoSave={handleAutoSave}
+          onAiConsent={handleSetAiConsent}
           onCancel={goBack}
         />
       ) : (
@@ -1249,6 +1265,30 @@ export default function App() {
                 </button>
               </div>
             </form>
+            {/* AI voice notes consent */}
+            <div className="border-t border-slate-200 pt-4 space-y-2">
+              <h4 className="font-bold text-slate-800">AI voice notes</h4>
+              {profile.aiConsentAt ? (
+                <>
+                  <p className="text-sm text-slate-600">
+                    On since {new Date(profile.aiConsentAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.
+                    Recordings are sent to OpenAI to turn them into text.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (await handleSetAiConsent(false)) setTempProfile((p) => ({ ...p, aiConsentAt: null }));
+                    }}
+                    className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition"
+                  >
+                    Turn off
+                  </button>
+                </>
+              ) : (
+                <p className="text-sm text-slate-600">Off. You'll be asked again the next time you tap Record.</p>
+              )}
+            </div>
+
             {/* Delete my account */}
             <div className="border-t border-slate-200 pt-4 space-y-3">
               <h4 className="font-bold text-red-700">Delete my account</h4>
@@ -1271,8 +1311,8 @@ export default function App() {
                 onClick={handleDeleteAccount}
                 disabled={!canDelete || isDeletingAccount}
                 className={`w-full py-3 font-bold text-base rounded-xl transition ${canDelete && !isDeletingAccount
-                    ? "bg-red-600 hover:bg-red-700 text-white"
-                    : "bg-slate-200 text-slate-500 cursor-not-allowed"
+                  ? "bg-red-600 hover:bg-red-700 text-white"
+                  : "bg-slate-200 text-slate-500 cursor-not-allowed"
                   }`}
               >
                 {isDeletingAccount ? "Deleting..." : "Delete my account"}
@@ -1540,7 +1580,7 @@ export default function App() {
 }
 
 // --- SUB-COMPONENT FOR CREATING & EDITING REPORTS WITH PHOTOS & VOICE ---
-function ReportFormView({ selectedReport, activeProject, profile, showToast, onSave, onAutoSave, onCancel }) {
+function ReportFormView({ selectedReport, activeProject, profile, showToast, onSave, onAutoSave, onAiConsent, onCancel }) {
   // The report's ID is set when the form opens, so offline voice notes can be linked to it
   const [reportId] = useState(() => selectedReport?.id || `rep-${Date.now()}`);
   // While this form is open, its waiting voice notes are held until the report is saved
@@ -1583,6 +1623,7 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
 
   // Voice Recording State
   const [isRecording, setIsRecording] = useState(false);
+  const [isConsentOpen, setIsConsentOpen] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const mediaRecorderRef = React.useRef(null); // the active recorder
   const chunksRef = React.useRef([]);          // pieces of audio while recording
@@ -1701,6 +1742,21 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
       console.error(err);
       showToast("Microphone access was blocked. Allow the microphone and try again.");
     }
+  };
+
+  // First recording: ask permission to send voice notes to OpenAI
+  const handleRecordTap = () => {
+    if (!isRecording && !profile.aiConsentAt) {
+      setIsConsentOpen(true);
+      return;
+    }
+    handleToggleRecording();
+  };
+
+  const handleAgreeAndRecord = async () => {
+    const saved = await onAiConsent(true);
+    setIsConsentOpen(false);
+    if (saved) handleToggleRecording(); // start recording right away
   };
 
   // Stop recording without transcribing (when leaving the form)
@@ -1875,7 +1931,7 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
           <div className="pt-2">
             <button
               type="button"
-              onClick={handleToggleRecording}
+              onClick={handleRecordTap}
               disabled={isTranscribing}
               className={`w-24 h-24 rounded-full active:scale-95 transition-all text-white font-bold shadow-lg inline-flex flex-col items-center justify-center gap-1 border-4 ${isRecording ? "bg-red-600 hover:bg-red-500 border-red-300 animate-bounce shadow-red-900/80" : "bg-teal-600 hover:bg-teal-500 border-teal-400/30 shadow-teal-900/50"}`}
             >
@@ -1972,6 +2028,45 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
           </button>
         </div>
       </form>
+      {/* AI consent window (shown before the first recording) */}
+      {isConsentOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-200">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-full bg-teal-100 text-teal-800"><Mic className="w-6 h-6" /></div>
+              <h3 className="font-bold text-lg text-slate-900">Voice notes use AI</h3>
+            </div>
+            <div className="space-y-2 text-base text-slate-700">
+              <p>
+                When you record, your voice note is sent securely to <strong>OpenAI</strong>, which turns it into text
+                and cleans it up into bullet points for your report.
+              </p>
+              <p>
+                The recording is only used to create your notes. If there's no signal, it stays on your phone until it can be sent.
+              </p>
+              <p className="text-sm text-slate-500">
+                You can turn this off anytime in Edit Profile. You can always type your notes instead.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-3 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setIsConsentOpen(false)}
+                className="px-5 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-200 transition"
+              >
+                No thanks
+              </button>
+              <button
+                type="button"
+                onClick={handleAgreeAndRecord}
+                className="px-5 py-2.5 bg-teal-700 text-white rounded-xl text-sm font-bold hover:bg-teal-800 transition"
+              >
+                Agree & Record
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
