@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import { supabase } from "./supabase";
 
+// Turn on at launch, together with "Allow new users to sign up" in Supabase
+const SIGNUPS_OPEN = false;
+
 // Login / Sign-up / Forgot-password screen shown when no one is signed in
 export default function AuthScreen({ onRecovery }) {
   const [mode, setMode] = useState("signin"); // "signin", "signup", "forgot", or "code"
@@ -13,6 +16,7 @@ export default function AuthScreen({ onRecovery }) {
   const isSignUp = mode === "signup";
   const isForgot = mode === "forgot";
   const isCode = mode === "code";
+  const isSignupCode = mode === "signup-code"; // entering the code after Create Account
 
   const switchMode = (newMode) => {
     setMode(newMode);
@@ -43,14 +47,19 @@ export default function AuthScreen({ onRecovery }) {
           throw new Error("That code is wrong or has expired. Check the code, or tap Send a new code.");
         }
       } else if (isSignUp) {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: window.location.origin },
-        });
+        if (password.length < 8) throw new Error("Password must be at least 8 characters.");
+        const { error } = await supabase.auth.signUp({ email, password });
         if (error) throw error;
-        setMessage({ type: "success", text: "Account created! Check your email and tap the confirmation link, then sign in." });
-        setMode("signin");
+        setCode("");
+        setMode("signup-code");
+        setMessage({
+          type: "success",
+          text: `We sent a 6-digit code to ${email}. Enter it below to finish creating your account (check spam the first time).`,
+        });
+      } else if (isSignupCode) {
+        const { error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: "email" });
+        if (error) throw new Error("That code is wrong or has expired. Check the code, or tap Send a new code.");
+        // Once the code is accepted, the person is signed in and the app opens on its own
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -62,12 +71,22 @@ export default function AuthScreen({ onRecovery }) {
     }
   };
 
-  const subtitle = isCode
-    ? "Enter your code"
-    : isForgot ? "Reset your password" : isSignUp ? "Create your account" : "Sign in to your account";
-  const buttonLabel = isCode
-    ? "Verify Code"
-    : isForgot ? "Send Code" : isSignUp ? "Create Account" : "Sign In";
+  const handleResendSignupCode = async () => {
+    setMessage(null);
+    const { error } = await supabase.auth.resend({ type: "signup", email });
+    setMessage(error
+      ? { type: "error", text: error.message }
+      : { type: "success", text: `A new code is on its way to ${email}.` });
+  };
+
+  const subtitle = isSignupCode
+    ? "Confirm your email"
+    : isCode ? "Enter your code"
+      : isForgot ? "Reset your password" : isSignUp ? "Create your account" : "Sign in to your account";
+  const buttonLabel = isSignupCode
+    ? "Confirm Account"
+    : isCode ? "Verify Code"
+      : isForgot ? "Send Code" : isSignUp ? "Create Account" : "Sign In";
 
   return (
     <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
@@ -93,7 +112,7 @@ export default function AuthScreen({ onRecovery }) {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {isCode ? (
+          {isCode || isSignupCode ? (
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-1">Code from the email</label>
               <input
@@ -121,19 +140,19 @@ export default function AuthScreen({ onRecovery }) {
             </div>
           )}
 
-          {!isForgot && !isCode && (
+          {!isForgot && !isCode && !isSignupCode && (
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-1">Password</label>
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={isSignUp ? 8 : 6}
                 autoComplete={isSignUp ? "new-password" : "current-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-base focus:ring-2 focus:ring-teal-600 focus:bg-white"
               />
-              {isSignUp && <p className="text-sm text-slate-600 mt-1">At least 6 characters.</p>}
+              {isSignUp && <p className="text-sm text-slate-600 mt-1">At least 8 characters.</p>}
               {!isSignUp && (
                 <button
                   type="button"
@@ -161,11 +180,16 @@ export default function AuthScreen({ onRecovery }) {
               Send a new code
             </button>
           )}
-          {isForgot || isCode ? (
+          {isSignupCode && (
+            <button type="button" onClick={handleResendSignupCode} className="block w-full font-bold text-teal-800 hover:underline">
+              Send a new code
+            </button>
+          )}
+          {isForgot || isCode || isSignupCode ? (
             <button type="button" onClick={() => switchMode("signin")} className="font-bold text-teal-800 hover:underline">
               Back to sign in
             </button>
-          ) : (
+          ) : (SIGNUPS_OPEN || isSignUp) && (
             <p>
               {isSignUp ? "Already have an account?" : "New here?"}{" "}
               <button
@@ -179,7 +203,7 @@ export default function AuthScreen({ onRecovery }) {
           )}
         </div>
         <p className="text-xs text-slate-500 text-center">
-          By signing in, you agree to our{" "}
+          By continuing, you agree to our{" "}
           <a href="https://k2ktechllc.com/terms/" target="_blank" rel="noopener noreferrer" className="underline hover:text-teal-800">Terms of Service</a>
           {" "}and{" "}
           <a href="https://k2ktechllc.com/privacy/" target="_blank" rel="noopener noreferrer" className="underline hover:text-teal-800">Privacy Policy</a>.
@@ -234,20 +258,20 @@ export function SetNewPasswordScreen({ onDone }) {
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-base focus:ring-2 focus:ring-teal-600 focus:bg-white"
             />
-            <p className="text-sm text-slate-600 mt-1">At least 6 characters.</p>
+            <p className="text-sm text-slate-600 mt-1">At least 8 characters.</p>
           </div>
           <div>
             <label className="block text-sm font-bold text-slate-700 mb-1">Confirm new password</label>
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
