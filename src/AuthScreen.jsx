@@ -178,6 +178,12 @@ export default function AuthScreen({ onRecovery }) {
             </p>
           )}
         </div>
+        <p className="text-xs text-slate-500 text-center">
+          By signing in, you agree to our{" "}
+          <a href="https://k2ktechllc.com/terms/" target="_blank" rel="noopener noreferrer" className="underline hover:text-teal-800">Terms of Service</a>
+          {" "}and{" "}
+          <a href="https://k2ktechllc.com/privacy/" target="_blank" rel="noopener noreferrer" className="underline hover:text-teal-800">Privacy Policy</a>.
+        </p>
       </div>
     </div>
   );

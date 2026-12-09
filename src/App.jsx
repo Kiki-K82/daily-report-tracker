@@ -852,6 +852,10 @@ export default function App() {
                       <LogOut className="w-4 h-4" />
                       Sign Out
                     </button>
+                    <div className="px-4 py-2 text-xs border-t border-slate-100 flex gap-3">
+                      <a href="https://k2ktechllc.com/privacy/" target="_blank" rel="noopener noreferrer" className="text-slate-500 underline hover:text-teal-800">Privacy Policy</a>
+                      <a href="https://k2ktechllc.com/terms/" target="_blank" rel="noopener noreferrer" className="text-slate-500 underline hover:text-teal-800">Terms of Service</a>
+                    </div>
                     <p className="px-4 py-2 text-xs text-slate-400 border-t border-slate-100">
                       Version: {new Date(__BUILD_TIME__).toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}
                     </p>
@@ -2077,7 +2081,8 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
                 The recording is only used to create your notes. If there's no signal, it stays on your phone until it can be sent.
               </p>
               <p className="text-sm text-slate-500">
-                You can turn this off anytime in Edit Profile. You can always type your notes instead.
+                You can turn this off anytime in Edit Profile. You can always type your notes instead.{" "}
+                <a href="https://k2ktechllc.com/privacy/#daily-report-tracker" target="_blank" rel="noopener noreferrer" className="underline hover:text-teal-800">Learn more</a>
               </p>
             </div>
             <div className="flex flex-wrap justify-end gap-3 pt-3 border-t border-slate-100">

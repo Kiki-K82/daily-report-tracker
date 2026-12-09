@@ -2,7 +2,9 @@
 
 A field-ready, offline-first Progressive Web App (PWA) for construction superintendents and project managers. Log daily site activity, dictate field notes hands-free with voice recognition, document job site photos with captions, and export clean PDF daily reports.
 
-**Live app:** [app.k2ktechllc.com](https://app.k2ktechllc.com) · by K2K Tech LLC
+**Live app:** [app.k2ktechllc.com](https://app.k2ktechllc.com) · **Product page:** [k2ktechllc.com/daily-report-tracker](https://k2ktechllc.com/daily-report-tracker/) · by [K2K Tech LLC](https://k2ktechllc.com)
+
+**Legal:** [Privacy Policy](https://k2ktechllc.com/privacy/) · [Terms of Service](https://k2ktechllc.com/terms/) (company-wide pages on the K2K Tech website, with a Daily Report Tracker section in the Privacy Policy)
 
 ![Daily Report Tracker dashboard](docs/dashboard.png)
 
@@ -30,6 +32,7 @@ A field-ready, offline-first Progressive Web App (PWA) for construction superint
 - **⌨️ Smart Bullets** – In the notes box, pressing **Enter** starts a new bullet automatically, and tapping into an empty box starts the first one, so typed additions match dictated ones. **Shift + Enter** makes a plain new line.
 - **📝 Automatic Drafts** – New reports save themselves while you work: about 1.5 seconds after each change, the title, notes, and photos are saved on the phone (with or without signal) and synced to the cloud, and a green "Draft saved on this phone" line shows the time. If the phone closes the app in the background, nothing is lost. Unfinished reports appear at the top of the list with a yellow **DRAFT** label and the time they were last saved; tapping one opens it right where you left off. **Back** and **Cancel** keep the draft (delete it with the trash can if it isn't needed). Tapping **Save Report** finishes the report and removes the label. A draft is only created once there is something to keep (notes, photos, or a waiting voice note), and photos already uploaded are never uploaded again. Editing a finished report works as before.
 - **↩️ Browser Back Button** – Opening a report or the report form adds a step to the browser's history, so the browser's **Back** button moves back through the app's screens (form → report → dashboard) instead of leaving the app. After saving, Back goes to the dashboard rather than into the finished form. If Back is pressed while a draft is still waiting to save, it's saved on the way out.
+- **⚖️ Privacy & Terms Links** – The sign-in screen says "By signing in, you agree to our Terms of Service and Privacy Policy" with links, the profile menu links to both (above the Version line), and the AI consent window has a **Learn more** link to the Daily Report Tracker section of the Privacy Policy. Links open in a new tab, so the app stays open. (Apple requires the privacy policy to be reachable inside the app.)
 - **📡 Offline Voice Notes** – With no signal (or too weak a signal to reach the server), recordings are saved on the device and the form shows how many are waiting. A note under the notes box explains that the text won't appear until the phone is back online and that **Save Report** must be tapped. Leaving a new, unsaved report with waiting notes shows a warning so they aren't lost. Once the phone is back online, waiting notes are transcribed automatically, added to their report in the order they were recorded, and synced to the cloud.
 - **📸 Photo Documentation & Labeling** – Add photos from the camera or device storage, store them offline, and attach trade or location captions. Photos are automatically resized (max 1600px) and compressed to JPEG before saving, typically about 15–20× smaller (e.g., 2.7 MB → 159 KB). iPhone HEIC photos are converted automatically, so they also work in Windows browsers. In the report, photos are shown in full without cropping.
 - **📄 PDF Export** – The app builds the **Daily Report** PDF itself with jsPDF (no browser printing), so it looks identical on iPhone, Android, Chrome, and Edge, and works in the installed home-screen app. Pages after the first repeat a header with the project name and report date, every page shows "Page X of Y", photos appear in rows of 3 and are never split across pages, and photos are resized for the PDF to keep files small (about 1 MB for a report with 10 photos). On phones, **Export PDF Report** opens the Share menu (Mail, Messages, Files); on laptops it downloads the file. Files are named `Daily Report - Project - Date.pdf`. After saving, the report opens straight to the preview, with an **Edit Report** button for quick fixes.
@@ -277,6 +280,7 @@ npm run preview
 - [x] Report sections with bold headings (AI, report preview, PDF, and offline notes)
 - [x] Automatic drafts (reports save themselves while you work, with a yellow DRAFT label in the list)
 - [x] Cleaner dashboard: header sync icon and profile menu, No signal banner, Add Project link, narrower tabs, smaller project name, floating Add New Report button
+- [x] K2K Tech company website (k2ktechllc.com) with a product page, Privacy Policy, and Terms of Service, linked from the app
 - [x] AI consent before the first recording (Apple 5.1.2), changeable in Edit Profile
 - [x] Voice recordings stop automatically at 10 minutes, with a timer
 - [x] Delete my account (secure server function, removes all data and the login)
