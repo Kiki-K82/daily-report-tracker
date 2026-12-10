@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { db } from "./db";
 import { supabase, openedFromResetLink } from "./supabase";
 import AuthScreen, { SetNewPasswordScreen } from "./AuthScreen";
-import { syncAll } from "./sync";
+import { syncAll, fetchTrialStatus } from "./sync";
 import { processQueuedNotes, setOpenReport } from "./voiceQueue";
 import {
   Mic,
@@ -125,6 +125,7 @@ export default function App() {
   const [passwordError, setPasswordError] = useState("");
   const [isSavingPassword, setIsSavingPassword] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine); // true when the phone has signal
+  const [trial, setTrial] = useState({ fullAccess: true, usedIds: [] });
   const [unsentCount, setUnsentCount] = useState(0);          // reports not yet sent to the cloud
   const [tempProfile, setTempProfile] = useState({ ...profile });
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
@@ -153,6 +154,8 @@ export default function App() {
           if (p && p.updatedAt === undefined && inUse === 0) await db.projects.delete(pid);
         }
         const savedProfile = await db.profile.get("me");
+        const savedTrial = await db.meta.get("trial");
+        if (savedTrial) setTrial(savedTrial);
         if (savedProfile) {
           const { id, ...rest } = savedProfile;
           setProfile(rest);
@@ -266,6 +269,10 @@ export default function App() {
   // Save Report: the report is finished (no longer a draft)
   const handleSaveReport = async (reportData) => {
     try {
+      if (trialOver) {
+        showToast("Your free trial is complete.");
+        return;
+      }
       const finished = { ...(await keepPhotoPaths(reportData)), draft: false, updatedAt: Date.now(), dirty: 1 };
       await db.reports.put(finished);
       setReports((prev) =>
@@ -286,6 +293,7 @@ export default function App() {
 
   // Auto-save: quietly saves an unfinished report as a draft while the form is open
   const handleAutoSave = async (reportData) => {
+    if (trialOver) return false;
     try {
       const draft = { ...(await keepPhotoPaths(reportData)), draft: true, updatedAt: Date.now(), dirty: 1 };
       await db.reports.put(draft);
@@ -370,6 +378,17 @@ export default function App() {
     setIsProjectModalOpen(true);
   };
 
+  // Trial users: up to 3 projects, and no new projects once the trial is complete
+  const handleAddProjectTap = () => {
+    if (!canAddProject) {
+      showToast(trialOver
+        ? "Your free trial is complete."
+        : `The free trial includes up to ${TRIAL_PROJECTS} projects.`);
+      return;
+    }
+    handleOpenAddProject();
+  };
+
   const handleOpenEditProject = () => {
     setTempProject({ ...activeProject });
     setIsProjectModalOpen(true);
@@ -377,6 +396,7 @@ export default function App() {
 
   const handleSaveProject = async (e) => {
     e.preventDefault();
+    if (trialOver) return;
     const isNew = !tempProject.id;
     const projectData = isNew
       ? { ...tempProject, id: `proj-${Date.now()}`, createdAt: Date.now() }
@@ -586,6 +606,7 @@ export default function App() {
       await db.profile.clear();
       await db.deletions.clear();
     });
+    await db.meta.delete("trial"); // the next person on this device starts fresh
 
     // 4. Sign out and start fresh
     const { error } = await supabase.auth.signOut();
@@ -621,6 +642,7 @@ export default function App() {
         await db.deletions.clear();
         await db.voiceNotes.clear();
       });
+      await db.meta.delete("trial"); // the next person on this device starts fresh
       await supabase.auth.signOut({ scope: "local" }); // the login no longer exists, so only clear it here
       window.location.reload();
     } catch (err) {
@@ -665,6 +687,7 @@ export default function App() {
     try {
       const notesAdded = await processQueuedNotes();
       await syncAll(session.user.id);
+      setTrial(await fetchTrialStatus());
       if (notesAdded > 0) showToast(`${notesAdded} voice note${notesAdded > 1 ? "s" : ""} transcribed and added.`);
       await reloadFromDb();
       if (!silent) showToast("Synced to cloud.");
@@ -735,6 +758,15 @@ export default function App() {
   // Archived projects older than a year (reminder to download and delete them)
   const ONE_YEAR = 365 * 24 * 60 * 60 * 1000; // a year in milliseconds
   const overdueArchived = archivedProjects.filter((p) => Date.now() - p.archivedAt > ONE_YEAR);
+  // --- Free trial: 3 projects and 10 finished reports, then read-only ---
+  const TRIAL_REPORTS = 10; 
+  const TRIAL_PROJECTS = 3;
+  // Finished reports that count: the ones the cloud recorded, plus finished ones on this phone not synced yet
+  const trialFinishedIds = new Set([...trial.usedIds, ...reports.filter((r) => !r.draft).map((r) => r.id)]);
+  const trialUsed = trialFinishedIds.size;
+  const trialOver = !trial.fullAccess && trialUsed >= TRIAL_REPORTS;
+  const reportsLeft = Math.max(0, TRIAL_REPORTS - trialUsed);
+  const canAddProject = trial.fullAccess || (!trialOver && projects.length < TRIAL_PROJECTS);
   const activeProject = activeProjects.find((p) => p.id === activeTab) || activeProjects[0];
   // Initials for the profile button (e.g. "Jason Johnson" → "JJ")
   const initials = profile.name
@@ -885,6 +917,24 @@ export default function App() {
       {activeView === "dashboard" ? (
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 pt-6 pb-36 space-y-6">
           {/* Reminder: archived projects older than a year */}
+          {/* Free trial counter (trial users only) */}
+          {!trial.fullAccess && (
+            trialOver ? (
+              <div className="w-full flex items-start gap-3 bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-4">
+                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-700" />
+                <span className="text-base">
+                  <strong>Your free trial is complete.</strong> You can still open, export, and download your reports.
+                  To keep creating reports, contact{" "}
+                  <a href="mailto:support@k2ktechllc.com" className="underline font-semibold">support@k2ktechllc.com</a>.
+                </span>
+              </div>
+            ) : (
+              <div className="w-full flex items-center justify-between gap-3 bg-teal-50 border border-teal-200 text-teal-900 rounded-2xl px-4 py-3 text-base">
+                <span><strong>{reportsLeft} of {TRIAL_REPORTS}</strong> free reports left</span>
+                <span className="text-sm text-teal-700">then $25/month</span>
+              </div>
+            )
+          )}
           {overdueArchived.length > 0 && (
             <button
               onClick={() => setIsArchivedOpen(true)}
@@ -909,7 +959,7 @@ export default function App() {
                 Create a project for the job site you're working on. Then you can start writing daily reports for it.
               </p>
               <button
-                onClick={handleOpenAddProject}
+                onClick={handleAddProjectTap}
                 className="inline-flex items-center gap-2 px-6 py-3 bg-teal-700 hover:bg-teal-800 text-white font-bold text-base rounded-xl transition shadow-md"
               >
                 <Plus className="w-5 h-5" /> Add Project
@@ -932,7 +982,7 @@ export default function App() {
               {/* Add Project and Archived links */}
               <div className="flex items-center justify-between">
                 <button
-                  onClick={handleOpenAddProject}
+                  onClick={handleAddProjectTap}
                   className="flex items-center gap-1.5 px-1 py-2 text-base font-semibold text-teal-700 hover:text-teal-900 transition"
                 >
                   <Plus className="w-5 h-5" /> Add Project
@@ -1027,7 +1077,7 @@ export default function App() {
                           }`}
                       >
                         <button
-                          onClick={() => (report.draft ? handleOpenReportForm(report) : handleOpenViewReport(report))}
+                          onClick={() => (report.draft && !trialOver ? handleOpenReportForm(report) : handleOpenViewReport(report))}
                           className="flex-1 min-w-0 flex flex-col gap-1 text-left focus:outline-none"
                         >
                           <span className="font-bold text-slate-800 text-base leading-snug line-clamp-2 group-hover:text-teal-900 transition">
@@ -1044,13 +1094,15 @@ export default function App() {
                               ` · Auto-saved ${new Date(report.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`}
                           </span>
                         </button>
-                        <button
-                          onClick={() => handleOpenReportForm(report)}
-                          title="Edit Report"
-                          className="shrink-0 p-2.5 text-slate-600 hover:text-teal-800 hover:bg-teal-100 rounded-lg transition"
-                        >
-                          <Pencil className="w-5 h-5" />
-                        </button>
+                        {!trialOver && (
+                          <button
+                            onClick={() => handleOpenReportForm(report)}
+                            title="Edit Report"
+                            className="shrink-0 p-2.5 text-slate-600 hover:text-teal-800 hover:bg-teal-100 rounded-lg transition"
+                          >
+                            <Pencil className="w-5 h-5" />
+                          </button>
+                        )}
                         <button
                           onClick={() => handleDeleteReport(report.id, report.title)}
                           title="Delete Report"
@@ -1066,19 +1118,21 @@ export default function App() {
                     <AlertCircle className="w-10 h-10 text-slate-400 mx-auto" />
                     <p className="text-slate-600 font-medium">No reports found for this project.</p>
                     <p className="text-xs text-slate-400">Click below to record your first daily report.</p>
-                    <button
-                      onClick={() => handleOpenReportForm()}
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-teal-700 text-white rounded-lg text-sm font-semibold hover:bg-teal-800 transition"
-                    >
-                      <Plus className="w-4 h-4" /> Create Daily Report
-                    </button>
+                    {!trialOver && (
+                      <button
+                        onClick={() => handleOpenReportForm()}
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-teal-700 text-white rounded-lg text-sm font-semibold hover:bg-teal-800 transition"
+                      >
+                        <Plus className="w-4 h-4" /> Create Daily Report
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             </section>
           )}
           {/* Floating Add New Report button (raised above the Netlify badge) */}
-          {activeProjects.length > 0 && (
+          {activeProjects.length > 0 && !trialOver && (
             <button
               onClick={() => handleOpenReportForm()}
               className="fixed inset-x-4 bottom-[4.25rem] z-30 mx-auto max-w-md py-4 bg-teal-700 hover:bg-teal-800 active:bg-teal-900 text-white font-bold text-lg rounded-2xl shadow-xl transition flex items-center justify-center gap-2 group"
@@ -1111,12 +1165,14 @@ export default function App() {
               <ArrowLeft className="w-4 h-4" /> Back to Dashboard
             </button>
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => handleOpenReportForm(selectedReport)}
-                className="flex items-center gap-2 text-sm font-bold text-teal-800 bg-white px-4 py-2 rounded-xl border border-slate-300 shadow-sm hover:bg-teal-50 transition"
-              >
-                <Pencil className="w-4 h-4" /> Edit Report
-              </button>
+              {!trialOver && (
+                <button
+                  onClick={() => handleOpenReportForm(selectedReport)}
+                  className="flex items-center gap-2 text-sm font-bold text-teal-800 bg-white px-4 py-2 rounded-xl border border-slate-300 shadow-sm hover:bg-teal-50 transition"
+                >
+                  <Pencil className="w-4 h-4" /> Edit Report
+                </button>
+              )}
               {pdfToShare ? (
                 <button
                   onClick={handleSharePdf}
@@ -1566,12 +1622,14 @@ export default function App() {
                 >
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 bg-teal-700 text-white rounded-xl text-sm font-bold hover:bg-teal-800 transition"
-                >
-                  {tempProject.id ? "Save Changes" : "Add Project"}
-                </button>
+                {!trialOver && (
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 bg-teal-700 text-white rounded-xl text-sm font-bold hover:bg-teal-800 transition"
+                  >
+                    {tempProject.id ? "Save Changes" : "Add Project"}
+                  </button>
+                )}
               </div>
             </form>
           </div>

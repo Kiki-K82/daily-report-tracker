@@ -3,6 +3,7 @@ import { jsPDF } from "jspdf";
 
 // Colors (same as the app), as [red, green, blue]
 const TEAL_DARK = [19, 78, 74];   // #134e4a
+const TEAL = [15, 118, 110];      // #0f766e (link color)
 const SLATE_900 = [15, 23, 42];
 const SLATE_700 = [51, 65, 85];
 const SLATE_500 = [100, 116, 139];
@@ -210,15 +211,33 @@ async function drawReport(doc, { report, project, profile }) {
 
 }
 
-// Page numbers on every page ("Page X of Y")
+// Footer on every page: "Created with Daily Report Tracker..." on the left, "Page X of Y" on the right
 function addPageNumbers(doc) {
   const total = doc.getNumberOfPages();
   for (let p = 1; p <= total; p++) {
     doc.setPage(p);
+    const y = PAGE_H - 24;
+
+    // Thin line above the footer
+    doc.setDrawColor(...BORDER);
+    doc.setLineWidth(0.75);
+    doc.line(MARGIN, y - 12, PAGE_W - MARGIN, y - 12);
+
+    // Left: "Created with Daily Report Tracker by K2K Tech LLC · k2ktechllc.com" (app name is a link)
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
+    doc.setFontSize(8);
     doc.setTextColor(...SLATE_500);
-    doc.text(`Page ${p} of ${total}`, PAGE_W / 2, PAGE_H - 24, { align: "center" });
+    doc.text("Created with ", MARGIN, y);
+    let x = MARGIN + doc.getTextWidth("Created with ");
+    doc.setTextColor(...TEAL);
+    doc.textWithLink("Daily Report Tracker", x, y, { url: "https://k2ktechllc.com/daily-report-tracker/" });
+    x += doc.getTextWidth("Daily Report Tracker") + 3; // + 3 = a small gap after the link
+    doc.setTextColor(...SLATE_500);
+    doc.text("by K2K Tech LLC · k2ktechllc.com", x, y);
+
+    // Right: page number
+    doc.setFontSize(9);
+    doc.text(`Page ${p} of ${total}`, PAGE_W - MARGIN, y, { align: "right" });
   }
 }
 

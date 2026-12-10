@@ -33,6 +33,8 @@ A field-ready, offline-first Progressive Web App (PWA) for construction superint
 - **📝 Automatic Drafts** – New reports save themselves while you work: about 1.5 seconds after each change, the title, notes, and photos are saved on the phone (with or without signal) and synced to the cloud, and a green "Draft saved on this phone" line shows the time. If the phone closes the app in the background, nothing is lost. Unfinished reports appear at the top of the list with a yellow **DRAFT** label and the time they were last saved; tapping one opens it right where you left off. **Back** and **Cancel** keep the draft (delete it with the trash can if it isn't needed). Tapping **Save Report** finishes the report and removes the label. A draft is only created once there is something to keep (notes, photos, or a waiting voice note), and photos already uploaded are never uploaded again. Editing a finished report works as before.
 - **↩️ Browser Back Button** – Opening a report or the report form adds a step to the browser's history, so the browser's **Back** button moves back through the app's screens (form → report → dashboard) instead of leaving the app. After saving, Back goes to the dashboard rather than into the finished form. If Back is pressed while a draft is still waiting to save, it's saved on the way out.
 - **⚖️ Privacy & Terms Links** – The sign-in screen says "By signing in, you agree to our Terms of Service and Privacy Policy" with links, the profile menu links to both (above the Version line), and the AI consent window has a **Learn more** link to the Daily Report Tracker section of the Privacy Policy. Links open in a new tab, so the app stays open. (Apple requires the privacy policy to be reachable inside the app.)
+- **🎁 Free Trial** – New accounts get **3 projects and 10 finished reports in total** (drafts don't count). A counter on the dashboard shows "7 of 10 free reports left · then $25/month". The count is for the account's lifetime: deleting a report doesn't give it back. When the trial is used up, the account becomes **read-only**: reports can still be opened, exported as PDFs, and shared, projects can be archived, downloaded as one PDF, and deleted, and the account can be deleted, but editing, drafts, new reports, voice notes, and new projects stop, with a message to contact support@k2ktechllc.com (later: Subscribe). The rules are also enforced **in Supabase**, so a modified app can't get around them.
+- **🏷️ PDF Branding** – Every page of every PDF has a small footer: "Created with **Daily Report Tracker** by K2K Tech LLC · k2ktechllc.com" on the left (the app name links to the product page) and "Page X of Y" on the right.
 - **📡 Offline Voice Notes** – With no signal (or too weak a signal to reach the server), recordings are saved on the device and the form shows how many are waiting. A note under the notes box explains that the text won't appear until the phone is back online and that **Save Report** must be tapped. Leaving a new, unsaved report with waiting notes shows a warning so they aren't lost. Once the phone is back online, waiting notes are transcribed automatically, added to their report in the order they were recorded, and synced to the cloud.
 - **📸 Photo Documentation & Labeling** – Add photos from the camera or device storage, store them offline, and attach trade or location captions. Photos are automatically resized (max 1600px) and compressed to JPEG before saving, typically about 15–20× smaller (e.g., 2.7 MB → 159 KB). iPhone HEIC photos are converted automatically, so they also work in Windows browsers. In the report, photos are shown in full without cropping.
 - **📄 PDF Export** – The app builds the **Daily Report** PDF itself with jsPDF (no browser printing), so it looks identical on iPhone, Android, Chrome, and Edge, and works in the installed home-screen app. Pages after the first repeat a header with the project name and report date, every page shows "Page X of Y", photos appear in rows of 3 and are never split across pages, and photos are resized for the PDF to keep files small (about 1 MB for a report with 10 photos). On phones, **Export PDF Report** opens the Share menu (Mail, Messages, Files); on laptops it downloads the file. Files are named `Daily Report - Project - Date.pdf`. After saving, the report opens straight to the preview, with an **Edit Report** button for quick fixes.
@@ -154,6 +156,17 @@ Store the OpenAI API key under **Edge Functions → Secrets** as `OPENAI_API_KEY
 
 To improve recognition of site terms, edit the `CONSTRUCTION_TERMS` list in the function and redeploy. The cleanup rules are in `CLEANUP_INSTRUCTIONS`, written in plain English, and can be adjusted the same way. A backup copy of the function's code is kept in `supabase/functions/transcribe/index.ts`. Update it whenever the function is changed in Supabase.
 
+### Free Trial Rules (Supabase)
+
+Created in the SQL Editor:
+
+- **`user_plans`** (`user_id`, `plan` = `tester` or `active`): who has unlimited use. Everyone else is on the free trial. Users can read their own row but can't change it; plans are set from the dashboard. All accounts that existed when the trial was added were marked `tester`. To give someone unlimited use (for example a new tester), add a row with their user ID and `tester`.
+- **`report_usage`** (`user_id`, `report_id`, `created_at`): every report a **trial** user has finished (only the ID and date). Kept when a report is deleted, so the count is lifetime; removed automatically when the account is deleted. Not recorded for testers or paying users.
+- **Triggers:** `enforce_trial_reports` (on `reports`: after 10 finished reports, any new or changed report is refused) and `enforce_trial_projects` (on `projects`: no 4th project, and no new projects after the trial ends). Both skip users in `user_plans`.
+- **In the app:** `TRIAL_REPORTS = 10` and `TRIAL_PROJECTS = 3` in `App.jsx` drive the counter and hide the buttons. `fetchTrialStatus()` in `sync.js` reads the plan and usage after every sync and saves them on the phone (`meta` table) so the limits also work offline.
+
+> To test, temporarily set `TRIAL_REPORTS = 2` and use a new test user (not in `user_plans`); set it back to 10 afterward.
+
 ### Delete Account (Supabase Edge Function)
 
 The `delete-account` Edge Function is created the same way (named `delete-account` before the first save, **Verify JWT** on). It reads who is calling from their own sign-in, so it can only delete that person's account. It uses Supabase's admin key from the built-in `SUPABASE_SECRET_KEYS` secret (the `default` key), which exists only on the server; the older `SUPABASE_SERVICE_ROLE_KEY` is deprecated and isn't used. Backup copy: `supabase/functions/delete-account/index.ts`.
@@ -236,6 +249,7 @@ npm run preview
 
 ## ⚠️ Known Limitations
 
+- **Free trial offline:** the app counts finished reports on the phone, so the limit works without signal. If a trial account somehow saved changes after its trial ended (for example on an old app version), Supabase refuses them when syncing and sync shows an error until they're removed.
 - **Old address:** Home-screen apps installed from `daily-report-tracker.netlify.app` keep working from their saved copy but no longer receive updates; users need to move to app.k2ktechllc.com once (see **Custom Domain**).
 - **Updating from older versions:** Phones that installed the app before automatic updates were added (Nov 20, 2026) need one manual update: open the app with signal and tap the sync icon, delete the home-screen icon, delete the netlify.app website data in Settings → Safari → Advanced → Website Data, then open the site in Safari, sign in, and add it to the home screen again. After that, updates arrive on their own.
 - **Reload during an update:** Unsaved changes to a *finished* report being edited at the exact moment an update reloads the app can be lost (new reports and drafts are saved automatically).
@@ -276,6 +290,8 @@ npm run preview
 - [x] Offline voice note reminder and leave-without-saving warning
 - [x] Cleaner report list (title with date below)
 - [x] Change password from the profile menu
+- [x] Free trial: 3 projects and 10 finished reports, then read-only (enforced in Supabase)
+- [x] Small "Created with Daily Report Tracker" footer on every PDF page
 - [x] Sign-up with a 6-digit confirmation code (ready, switched off until launch)
 - [x] Reliable sign-in emails for company addresses: 6-digit reset code, sent from noreply@k2ktechllc.com via Resend
 - [x] Automatic updates for home-screen apps, with a version label in the profile menu
