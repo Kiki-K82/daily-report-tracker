@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { db } from "./db";
 import { supabase, openedFromResetLink } from "./supabase";
 import AuthScreen, { SetNewPasswordScreen } from "./AuthScreen";
-import { syncAll, fetchTrialStatus } from "./sync";
+import { syncAll, fetchTrialStatus, clearLocalData, ensureLocalOwner, countUnsent } from "./sync";
 import { processQueuedNotes, setOpenReport } from "./voiceQueue";
 import {
   Mic,
@@ -564,15 +564,7 @@ export default function App() {
   };
 
   // --- Sign out (sync first, then clear this device) ---
-  const countUnsent = async () => {
-    const profile = await db.profile.get("me");
-    return (
-      (await db.reports.where("dirty").equals(1).count()) +
-      (await db.projects.where("dirty").equals(1).count()) +
-      (await db.deletions.count()) +
-      (profile?.dirty === 1 ? 1 : 0)
-    );
-  };
+
 
   const handleSignOut = async () => {
     if (!window.confirm("Sign out of Daily Report Tracker?")) return;
@@ -600,13 +592,7 @@ export default function App() {
 
     // 3. Clear this device's data so the next person can't see it
     clearTimeout(syncTimerRef.current);
-    await db.transaction("rw", db.reports, db.projects, db.profile, db.deletions, async () => {
-      await db.reports.clear();
-      await db.projects.clear();
-      await db.profile.clear();
-      await db.deletions.clear();
-    });
-    await db.meta.delete("trial"); // the next person on this device starts fresh
+    await clearLocalData();
 
     // 4. Sign out and start fresh
     const { error } = await supabase.auth.signOut();
@@ -635,14 +621,7 @@ export default function App() {
 
       // Clear this device, the same as signing out
       clearTimeout(syncTimerRef.current);
-      await db.transaction("rw", [db.reports, db.projects, db.profile, db.deletions, db.voiceNotes], async () => {
-        await db.reports.clear();
-        await db.projects.clear();
-        await db.profile.clear();
-        await db.deletions.clear();
-        await db.voiceNotes.clear();
-      });
-      await db.meta.delete("trial"); // the next person on this device starts fresh
+      await clearLocalData();
       await supabase.auth.signOut({ scope: "local" }); // the login no longer exists, so only clear it here
       window.location.reload();
     } catch (err) {
@@ -711,7 +690,14 @@ export default function App() {
   useEffect(() => {
     if (!session || !isLoaded) return;
 
-    syncRef.current({ silent: true }); // when the app opens or after signing in
+    // when the app opens or after signing in: check the data is this user's, then sync
+    (async () => {
+      if (await ensureLocalOwner(session.user.id)) {
+        window.location.reload();
+        return;
+      }
+      syncRef.current({ silent: true });
+    })();
 
     const onOnline = () => syncRef.current({ silent: true }); // when signal comes back
     window.addEventListener("online", onOnline);
@@ -759,7 +745,7 @@ export default function App() {
   const ONE_YEAR = 365 * 24 * 60 * 60 * 1000; // a year in milliseconds
   const overdueArchived = archivedProjects.filter((p) => Date.now() - p.archivedAt > ONE_YEAR);
   // --- Free trial: 3 projects and 10 finished reports, then read-only ---
-  const TRIAL_REPORTS = 10; 
+  const TRIAL_REPORTS = 10;
   const TRIAL_PROJECTS = 3;
   // Finished reports that count: the ones the cloud recorded, plus finished ones on this phone not synced yet
   const trialFinishedIds = new Set([...trial.usedIds, ...reports.filter((r) => !r.draft).map((r) => r.id)]);

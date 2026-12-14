@@ -273,3 +273,45 @@ export async function fetchTrialStatus() {
   await db.meta.put({ key: "trial", ...status }); // saved on the phone, so it works offline
   return status;
 }
+
+// Wipe all local data (used on sign-out, account deletion, and user switch)
+export async function clearLocalData() {
+  await db.transaction("rw", db.reports, db.projects, db.profile, db.deletions, async () => {
+    await db.reports.clear();
+    await db.projects.clear();
+    await db.profile.clear();
+    await db.deletions.clear();
+  });
+  await db.meta.delete("trial");
+  await db.meta.delete("owner");
+}
+
+// Make sure the data on this device belongs to the signed-in user.
+// Returns true if old data was cleared (the app should reload).
+export async function ensureLocalOwner(userId) {
+  const owner = await db.meta.get("owner");
+  if (owner?.userId === userId) return false; // same user, nothing to do
+
+  if (!owner) {
+    // First time this check runs on this device: keep data if it's empty or has unsent changes
+    const hasData = (await db.projects.count()) + (await db.reports.count()) > 0;
+    if (!hasData || (await countUnsent()) > 0) {
+      await db.meta.put({ key: "owner", userId });
+      return false;
+    }
+  }
+
+  await clearLocalData(); // a different user's data: wipe it
+  await db.meta.put({ key: "owner", userId });
+  return true;
+}
+
+export async function countUnsent() {
+  const profile = await db.profile.get("me");
+  return (
+    (await db.reports.where("dirty").equals(1).count()) +
+    (await db.projects.where("dirty").equals(1).count()) +
+    (await db.deletions.count()) +
+    (profile?.dirty === 1 ? 1 : 0)
+  );
+}
