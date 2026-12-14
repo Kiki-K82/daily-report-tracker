@@ -111,6 +111,7 @@ export default function App() {
   const [profile, setProfile] = useState(DEFAULT_PROFILE);
   const [reports, setReports] = useState([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [firstSyncDone, setFirstSyncDone] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(""); // profile delete confirmation
   const [isDeletingAccount, setIsDeletingAccount] = useState(false); // true while the account is being deleted
@@ -215,6 +216,11 @@ export default function App() {
 
   // Handlers
   const handleOpenReportForm = (report = null) => {
+    if (!report && needsProfile) {
+      showToast("Please add your name and company first.");
+      handleOpenEditProfile();
+      return;
+    }
     setSelectedReport(report);
     setActiveView("report_form");
     window.history.pushState({ view: "report_form" }, ""); // so the browser's Back button returns here
@@ -380,6 +386,11 @@ export default function App() {
 
   // Trial users: up to 3 projects, and no new projects once the trial is complete
   const handleAddProjectTap = () => {
+    if (needsProfile) {
+      showToast("Please add your name and company first.");
+      handleOpenEditProfile();
+      return;
+    }
     if (!canAddProject) {
       showToast(trialOver
         ? "Your free trial is complete."
@@ -696,7 +707,11 @@ export default function App() {
         window.location.reload();
         return;
       }
-      syncRef.current({ silent: true });
+      try {
+        await syncRef.current({ silent: true });
+      } finally {
+        setFirstSyncDone(true); // even if offline, so the app doesn't wait forever
+      }
     })();
 
     const onOnline = () => syncRef.current({ silent: true }); // when signal comes back
@@ -753,6 +768,8 @@ export default function App() {
   const trialOver = !trial.fullAccess && trialUsed >= TRIAL_REPORTS;
   const reportsLeft = Math.max(0, TRIAL_REPORTS - trialUsed);
   const canAddProject = trial.fullAccess || (!trialOver && projects.length < TRIAL_PROJECTS);
+  // New users must add their name and company before creating anything
+  const needsProfile = firstSyncDone && (!profile.name?.trim() || !profile.company?.trim());
   const activeProject = activeProjects.find((p) => p.id === activeTab) || activeProjects[0];
   // Initials for the profile button (e.g. "Jason Johnson" → "JJ")
   const initials = profile.name
@@ -903,6 +920,24 @@ export default function App() {
       {activeView === "dashboard" ? (
         <main className="flex-1 max-w-6xl w-full mx-auto px-4 pt-6 pb-36 space-y-6">
           {/* Reminder: archived projects older than a year */}
+          {/* Profile setup card: shows until name and company are filled in */}
+          {needsProfile && (
+            <div className="bg-teal-700 text-white rounded-2xl p-8 shadow-lg text-center space-y-3 mb-6">
+              <div className="mx-auto w-14 h-14 rounded-full bg-white/15 flex items-center justify-center">
+                <User className="w-7 h-7" />
+              </div>
+              <h2 className="text-2xl font-bold">Set up your profile</h2>
+              <p className="text-teal-50 max-w-md mx-auto">
+                Add your name and company. They appear on every report you share.
+              </p>
+              <button
+                onClick={handleOpenEditProfile}
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-teal-800 rounded-xl font-bold hover:bg-teal-50 transition"
+              >
+                <User className="w-4 h-4" /> Set Up Profile
+              </button>
+            </div>
+          )}
           {/* Free trial counter (trial users only) */}
           {!trial.fullAccess && (
             trialOver ? (
