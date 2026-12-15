@@ -21,6 +21,11 @@ export default defineConfig({
         theme_color: '#134e4a',
         background_color: '#f8fafc',
         display: 'standalone',
+        id: '/',
+        start_url: '/',
+        scope: '/',
+        orientation: 'any',
+        categories: ['business', 'productivity'],
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
