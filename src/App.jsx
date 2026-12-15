@@ -1156,7 +1156,7 @@ export default function App() {
           {activeProjects.length > 0 && !trialOver && (
             <button
               onClick={() => handleOpenReportForm()}
-              className="fixed inset-x-4 bottom-[4.25rem] z-30 mx-auto max-w-md py-4 bg-teal-700 hover:bg-teal-800 active:bg-teal-900 text-white font-bold text-lg rounded-2xl shadow-xl transition flex items-center justify-center gap-2 group"
+              className="fixed inset-x-4 bottom-5 z-30 mx-auto max-w-md py-4 bg-teal-700 hover:bg-teal-800 active:bg-teal-900 text-white font-bold text-lg rounded-2xl shadow-xl transition flex items-center justify-center gap-2 group"
             >
               <Plus className="w-6 h-6 transition-transform group-hover:rotate-90" />
               Add New Report

@@ -14,6 +14,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      workbox: {
+        navigateFallbackDenylist: [/^\/\.well-known\//], // let /.well-known files load normally
+      },
       manifest: {
         name: 'Daily Report Tracker',
         short_name: 'Daily Reports',

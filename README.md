@@ -71,6 +71,7 @@ daily-report-tracker/
 │   ├── pwa-192x192.png        # Android home-screen icon
 │   ├── pwa-512x512.png        # Android splash screen / large icon
 │   ├── maskable-512x512.png   # Android icon for circle/rounded crops
+│   ├── .well-known/assetlinks.json  # Proves the Android app belongs to this site (full screen, no address bar)
 │   └── icons.svg
 ├── src/
 │   ├── App.jsx            # Main component, views & state management
@@ -129,6 +130,19 @@ The app is served at **https://app.k2ktechllc.com** (the old `daily-report-track
 4. **Supabase → Authentication → URL Configuration**: Site URL `https://app.k2ktechllc.com`; Redirect URLs `https://app.k2ktechllc.com/**`, `https://daily-report-tracker.netlify.app/**`, and `http://localhost:5173`.
 
 **Moving users to the new address:** each web address keeps its own saved data and login in the browser, so users open the old app once with signal and tap **sync**, delete the old home-screen icon (if any), then sign in at app.k2ktechllc.com and add it to the home screen again. Their projects and reports come back from the cloud.
+
+**"Powered by Netlify" badge:** Netlify shows this badge on new free-plan projects. It's switched off for the app project (and should be for the website project too) in **Project configuration → General → Powered by Netlify badge**, which is allowed on the free plan and needs no deploy.
+
+### Android App (Google Play, Trusted Web Activity)
+
+The Android app is a **Trusted Web Activity (TWA)**: a small Android wrapper, made with **PWABuilder** (www.pwabuilder.com → Package For Stores → Android), that opens app.k2ktechllc.com full screen. App updates arrive through the website as usual; a new Play release is only needed to change the wrapper itself (name, icon, version).
+
+- **Package ID:** `com.k2ktechllc.dailyreporttracker` (permanent once published). App name "Daily Report Tracker", launcher name "Daily Reports", version 1.0.0 (code 1).
+- **Files from PWABuilder:** `.aab` (upload to Google Play), `.apk` (for testing), `assetlinks.json`, and the **signing key** (`signing.keystore` + `signing-key-info`). The signing key and its passwords are kept outside the project with a backup, and are **never committed to Git**; every future update must be signed with the same key.
+- **assetlinks.json** is in `public/.well-known/` and is served at `https://app.k2ktechllc.com/.well-known/assetlinks.json`. It proves the app and site belong together, so Android hides the address bar. After the first upload, Google Play re-signs the app with its own key: add the **SHA-256 fingerprint** from **Play Console → App integrity** as a second entry in `sha256_cert_fingerprints`, then push.
+- The service worker skips `/.well-known/` (`navigateFallbackDenylist` in `vite.config.js`), so those files open normally in the browser.
+- **Manifest:** `id`, `start_url`, and `scope` are all `/`, `orientation` is `any`, and `categories` are business and productivity (all in `vite.config.js`).
+- **Testing without an Android phone:** Android Studio's emulator (Virtual Device Manager → Pixel 8, Google Play image). Drag the `.apk` onto the phone window to install. Turn on **⋯ → Microphone → Virtual microphone uses host audio input** for voice notes, and take a picture with the emulator's Camera app to test photos. Tested Dec 15, 2026: full screen with no address bar; sign-in, recording, photos, weather, and PDF sharing all work.
 
 ### Company Email (Cloudflare Email Routing)
 
@@ -256,7 +270,6 @@ npm run preview
 - **Reload during an update:** Unsaved changes to a *finished* report being edited at the exact moment an update reloads the app can be lost (new reports and drafts are saved automatically).
 - **Older photos:** Reports synced before photo storage was added keep their images inside the report's cloud record. They move to Storage automatically the next time the report is edited and saved.
 - **PDF fonts:** The PDF uses a standard built-in font, so a few special characters outside Western European languages (for example "č", "ć", "đ") may not display correctly.
-- **"Powered by Netlify" badge:** Shown on the free plan for new public projects; removing it requires a paid Netlify plan (or another host). The floating **Add New Report** button is raised to sit above the badge; without the badge, change `bottom-[4.25rem]` to `bottom-5` in `App.jsx`.
 - **Email delivery:** The K2K Tech domain is new, so the first emails may land in spam (seen with Outlook). Marking them "Not junk" helps, and delivery usually improves over a few weeks as the domain builds a sending history.
 - **Voice dictation:** Accuracy depends on how clearly terms are spoken; the AI cleanup fixes many misheard terms from context, but supers should still review the bullets before saving. Background conversations on a noisy site may be picked up. Holding the phone close or using earbuds with a mic helps.
 - **Offline voice notes:** Notes recorded in a report that is never saved (form cancelled) are discarded after 7 days.
@@ -307,6 +320,10 @@ npm run preview
 - [x] Archive finished projects: restore, download the whole project as one PDF, delete after download, one-year reminder
 - [x] Clear the previous user's data when a different user signs in (e.g. after an expired session)
 - [x] Required profile (name and company) before adding projects or reports, with a setup card on the dashboard
+- [x] Android app package (Trusted Web Activity via PWABuilder), verified with assetlinks.json and tested in the Android emulator
+- [x] "Powered by Netlify" badge switched off
+- [ ] Google Play release (after the business bank account and Play Console account)
+- [ ] iPhone app (App Store)
 - [x] Hosted deployment on Netlify (accessible from any network)
 - [x] Official address app.k2ktechllc.com, with admin@ and support@ company email
 - [x] Custom app icons and PWA manifest (installable with its own icon)
