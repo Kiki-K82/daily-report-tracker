@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.k2ktechllc.dailyreporttracker",
+        "sha256_cert_fingerprints": ["82:D2:CC:F5:19:A6:B1:55:D9:99:2B:59:02:B7:3E:F9:EA:F3:A0:42:6C:C6:D2:7C:5A:F1:7C:6C:D7:99:3B:C9"]
+      }
+    }]
