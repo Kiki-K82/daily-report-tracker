@@ -1083,7 +1083,7 @@ export default function App() {
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-500 whitespace-nowrap self-end sm:self-center">
                     <Filter className="w-3.5 h-3.5" />
-                    <span>Showing {projectReports.length} entries</span>
+                    <span>Showing {projectReports.length} {projectReports.length === 1 ? "entry" : "entries"}</span>
                   </div>
                 </div>
                 {/* Reports List */}
@@ -2060,7 +2060,7 @@ function ReportFormView({ selectedReport, activeProject, profile, showToast, onS
 
         {/* AI Generated Bulletin Report Area */}
         <div className="space-y-2">
-          <label className="block text-sm font-bold text-slate-800">AI Bulletin Report Summary</label>
+          <label className="block text-sm font-bold text-slate-800">Field Notes</label>
           {pendingNotes > 0 && (
             <div className="text-base rounded-xl p-3 border bg-amber-50 border-amber-200 text-amber-900">
               {pendingNotes} voice note{pendingNotes > 1 ? "s" : ""} waiting for signal. The text will appear once you're back online. Tap Save Report now so it isn't lost.
