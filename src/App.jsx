@@ -1221,7 +1221,7 @@ export default function App() {
                 <p className="text-xs font-bold text-teal-800 mt-1 uppercase tracking-wider">{activeProject.name}</p>
               </div>
               <div className="text-right">
-                <span className="text-sm font-bold text-slate-800">{selectedReport?.date || todayFormatted}</span>
+                <span className="text-sm font-bold text-slate-800 whitespace-nowrap">{selectedReport?.date || todayFormatted}</span>
               </div>
             </div>
 
