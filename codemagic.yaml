@@ -1,0 +1,27 @@
+workflows:
+  ios-simulator:
+    name: iPhone simulator test build
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Install packages
+        script: npm ci
+      - name: Build the web app
+        script: npm run build
+      - name: Copy it into the iPhone project
+        script: npx cap sync ios
+      - name: Build for the iPhone simulator (no signing needed)
+        script: |
+          cd ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Zip the app
+        script: |
+          cd ios/App/build/Build/Products/Debug-iphonesimulator
+          zip -r DailyReportTracker-simulator.zip App.app
+    artifacts:
+      - ios/App/build/Build/Products/Debug-iphonesimulator/*.zip
