@@ -6,7 +6,7 @@ workflows:
     environment:
       groups:
         - supabase
-      node: 22
+      node: 24
       xcode: latest
     scripts:
       - name: Install packages
