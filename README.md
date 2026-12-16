@@ -86,6 +86,10 @@ daily-report-tracker/
 ├── supabase/functions/    # Backup copies of the Edge Functions (deployed in the Supabase dashboard)
 │   ├── transcribe/index.ts      # Voice note → transcript → clean bullets and section headings
 │   └── delete-account/index.ts  # Deletes the signed-in user's account and all their data
+├── assets/                # Source icon and splash images for the iPhone app
+├── ios/                   # iPhone app project (Capacitor; built in the cloud by Codemagic)
+├── capacitor.config.json  # Capacitor settings (app ID, web folder)
+├── codemagic.yaml         # Cloud build recipe for the iPhone simulator test build
 ├── .env.local             # Supabase settings (not committed to Git)
 ├── vite.config.js         # Vite config with Tailwind CSS v4 & PWA plugin
 ├── package.json
@@ -131,7 +135,7 @@ The app is served at **https://app.k2ktechllc.com** (the old `daily-report-track
 
 **Moving users to the new address:** each web address keeps its own saved data and login in the browser, so users open the old app once with signal and tap **sync**, delete the old home-screen icon (if any), then sign in at app.k2ktechllc.com and add it to the home screen again. Their projects and reports come back from the cloud.
 
-**"Powered by Netlify" badge:** Netlify shows this badge on new free-plan projects. It's switched off for the app project (and should be for the website project too) in **Project configuration → General → Powered by Netlify badge**, which is allowed on the free plan and needs no deploy.
+**"Powered by Netlify" badge:** Netlify shows this badge on new free-plan projects. It's switched off for both projects (app and website) in **Project configuration → General → Powered by Netlify badge**, which is allowed on the free plan and needs no deploy.
 
 ### Android App (Google Play, Trusted Web Activity)
 
@@ -143,6 +147,21 @@ The Android app is a **Trusted Web Activity (TWA)**: a small Android wrapper, ma
 - The service worker skips `/.well-known/` (`navigateFallbackDenylist` in `vite.config.js`), so those files open normally in the browser.
 - **Manifest:** `id`, `start_url`, and `scope` are all `/`, `orientation` is `any`, and `categories` are business and productivity (all in `vite.config.js`).
 - **Testing without an Android phone:** Android Studio's emulator (Virtual Device Manager → Pixel 8, Google Play image). Drag the `.apk` onto the phone window to install. Turn on **⋯ → Microphone → Virtual microphone uses host audio input** for voice notes, and take a picture with the emulator's Camera app to test photos. Tested Dec 15, 2026: full screen with no address bar; sign-in, recording, photos, weather, and PDF sharing all work.
+
+### iPhone App (App Store, Capacitor)
+
+The iPhone app is built with **Capacitor**, which packs the built web app (`dist`) **inside** a real iOS app, so it opens offline and is safer for Apple review than a wrapped website. Web changes reach the iPhone app only with a new App Store release (each release goes through Apple review).
+
+- **Branch:** all iPhone work is on the **`ios`** branch until it's merged into `main`. Netlify deploys only `main` (**Branch deploys: Deploy only the production branch**), so pushing `ios` uses no credits.
+- **App ID:** `com.k2ktechllc.dailyreporttracker` (same as Android), in `capacitor.config.json` (`webDir: dist`).
+- **Setup on Windows:** `npm install @capacitor/core @capacitor/ios`, `npm install -D @capacitor/cli`, `npx cap init`, `npx cap add ios`. Capacitor uses Swift Package Manager (no CocoaPods). `npx cap add ios` / `npx cap sync ios` create symlinks, which need **Windows Developer Mode** (Settings → System → Advanced → For developers). The `ios/App/CapApp-SPM/symlinks/` folder is in `.gitignore`; the cloud Mac recreates it.
+- **Permission messages:** `ios/App/App/Info.plist` has the texts Apple shows in the "Allow access?" pop-ups for the microphone, camera, photo library, and location (`NS...UsageDescription`).
+- **Icon and splash:** source images in `assets/` (`icon-only.png` 1024×1024 with no transparency, `splash.png` and `splash-dark.png` 2732×2732), made from `public/favicon.svg`. `npx @capacitor/assets generate --ios` creates every size.
+- **No web updater in the app:** `src/main.jsx` registers the service worker only when `!Capacitor.isNativePlatform()`; the website and the Android app still update automatically.
+- **Notch and home bar:** `index.html` uses `viewport-fit=cover`; the header has `pt-[env(safe-area-inset-top)]`, a fixed teal strip sits behind the clock/battery area, and the Add New Report button uses `bottom-[calc(1.25rem+env(safe-area-inset-bottom))]`. All these values are 0 on the website and Android, so nothing changes there.
+- **Cloud build (no Mac needed):** **Codemagic** (signed in with GitHub, access to this repository only) runs `codemagic.yaml` on the `ios` branch: workflow **iPhone simulator test build** (Node 24, latest Xcode) runs `npm ci`, `npm run build`, `npx cap sync ios`, then builds an unsigned simulator app and saves `DailyReportTracker-simulator.zip` under **Artifacts**. The Supabase settings (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`) are saved in Codemagic's **Environment variables** in a group named `supabase`, because `.env.local` isn't on GitHub.
+- **Testing without an iPhone:** upload the zip to **Appetize** (appetize.io, signed up with admin@k2ktechllc.com; the free plan allows short sessions and a limited number of minutes a month). Tested Dec 16, 2026: sign-in, reports, the PDF share sheet (Save to Files, Print, Markup), Terms/Privacy links (open in Safari with "◀ Daily Reports" to return), and the notch/home-bar fixes. The microphone and camera will be tested on a real iPhone through TestFlight.
+- **Still to do (needs the Apple Developer account):** signing, a TestFlight build, real-iPhone testing, Apple in-app purchases, then App Store submission.
 
 ### Company Email (Cloudflare Email Routing)
 
@@ -323,7 +342,8 @@ npm run preview
 - [x] Android app package (Trusted Web Activity via PWABuilder), verified with assetlinks.json and tested in the Android emulator
 - [x] "Powered by Netlify" badge switched off
 - [ ] Google Play release (after the business bank account and Play Console account)
-- [ ] iPhone app (App Store)
+- [x] iPhone app project (Capacitor), cloud-built with Codemagic and tested in the Appetize simulator
+- [ ] iPhone app release: TestFlight, in-app purchases, App Store (after the Apple Developer account)
 - [x] Hosted deployment on Netlify (accessible from any network)
 - [x] Official address app.k2ktechllc.com, with admin@ and support@ company email
 - [x] Custom app icons and PWA manifest (installable with its own icon)
