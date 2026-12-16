@@ -823,6 +823,9 @@ export default function App() {
         </div>
       )}
 
+      {/* iPhone: solid teal behind the clock/battery area (height is 0 on web and Android) */}
+      <div className="fixed top-0 inset-x-0 h-[env(safe-area-inset-top)] bg-teal-900 z-50" />
+
       {/* Main Top Header Navbar */}
       <header className="bg-teal-900 text-white shadow-md border-b border-teal-800 pt-[env(safe-area-inset-top)]">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
@@ -1156,7 +1159,7 @@ export default function App() {
           {activeProjects.length > 0 && !trialOver && (
             <button
               onClick={() => handleOpenReportForm()}
-              className="fixed inset-x-4 bottom-5 z-30 mx-auto max-w-md py-4 bg-teal-700 hover:bg-teal-800 active:bg-teal-900 text-white font-bold text-lg rounded-2xl shadow-xl transition flex items-center justify-center gap-2 group"
+              className="fixed inset-x-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md py-4 bg-teal-700 hover:bg-teal-800 active:bg-teal-900 text-white font-bold text-lg rounded-2xl shadow-xl transition flex items-center justify-center gap-2 group"
             >
               <Plus className="w-6 h-6 transition-transform group-hover:rotate-90" />
               Add New Report
