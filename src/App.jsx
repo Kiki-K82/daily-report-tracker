@@ -4,6 +4,7 @@ import { supabase, openedFromResetLink } from "./supabase";
 import AuthScreen, { SetNewPasswordScreen } from "./AuthScreen";
 import { syncAll, fetchTrialStatus, clearLocalData, ensureLocalOwner, countUnsent } from "./sync";
 import { processQueuedNotes, setOpenReport } from "./voiceQueue";
+import { Capacitor } from '@capacitor/core'
 import {
   Mic,
   Plus,
@@ -102,6 +103,7 @@ export default function App() {
   // --- State with LocalStorage Persistence ---
   const [activeTab, setActiveTab] = useState(null);
   const [activeView, setActiveView] = useState("dashboard");
+  const [isSubscribing, setIsSubscribing] = useState(false)
   const [selectedReport, setSelectedReport] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [toastMessage, setToastMessage] = useState("");
@@ -224,6 +226,25 @@ export default function App() {
     setSelectedReport(report);
     setActiveView("report_form");
     window.history.pushState({ view: "report_form" }, ""); // so the browser's Back button returns here
+  };
+
+  // Subscribe: open Stripe's secure checkout page (website and Android only)
+  const canSubscribe = !Capacitor.isNativePlatform(); // iPhone app will use Apple's in-app purchase
+  const handleSubscribe = async () => {
+    if (!navigator.onLine) {
+      showToast("You need a connection to subscribe.");
+      return;
+    }
+    setIsSubscribing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("create-checkout-session");
+      if (error || !data?.url) throw error || new Error("No checkout link");
+      window.location.href = data.url; // go to Stripe
+    } catch (err) {
+      console.error(err);
+      showToast("Could not open checkout. Please try again.");
+      setIsSubscribing(false);
+    }
   };
 
   const handleOpenViewReport = (report) => {
@@ -737,6 +758,22 @@ export default function App() {
     };
   }, []);
 
+  // Back from Stripe checkout: thank the user and refresh their plan
+  useEffect(() => {
+    const result = new URLSearchParams(window.location.search).get("checkout");
+    if (!result) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname); // clean the address
+    if (result === "success") {
+      showToast("Thank you! Your subscription is active.");
+      // Stripe's message can take a few seconds to arrive, so check the plan shortly after
+      setTimeout(async () => {
+        try { setTrial(await fetchTrialStatus()); } catch (err) { console.error(err); }
+      }, 4000);
+    } else {
+      showToast("Checkout canceled. You can subscribe any time.");
+    }
+  }, []);
+
   // Browser Back / Forward: show the screen that was recorded in the history
   useEffect(() => {
     const onPopState = (e) => {
@@ -946,16 +983,40 @@ export default function App() {
             trialOver ? (
               <div className="w-full flex items-start gap-3 bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-4">
                 <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-700" />
-                <span className="text-base">
-                  <strong>Your free trial is complete.</strong> You can still open, export, and download your reports.
-                  To keep creating reports, contact{" "}
-                  <a href="mailto:support@k2ktechllc.com" className="underline font-semibold">support@k2ktechllc.com</a>.
-                </span>
+                <div className="text-base space-y-3">
+                  <p>
+                    <strong>Your free trial is complete.</strong> You can still open, export, and download your reports.
+                    {canSubscribe ? " Subscribe to keep creating reports." : (
+                      <> To keep creating reports, contact{" "}
+                        <a href="mailto:support@k2ktechllc.com" className="underline font-semibold">support@k2ktechllc.com</a>.
+                      </>
+                    )}
+                  </p>
+                  {canSubscribe && (
+                    <button
+                      onClick={handleSubscribe}
+                      disabled={isSubscribing}
+                      className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-xl font-semibold disabled:opacity-60"
+                    >
+                      {isSubscribing ? "Opening…" : "Subscribe – $25/month"}
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="w-full flex items-center justify-between gap-3 bg-teal-50 border border-teal-200 text-teal-900 rounded-2xl px-4 py-3 text-base">
                 <span><strong>{reportsLeft} of {TRIAL_REPORTS}</strong> free reports left</span>
-                <span className="text-sm text-teal-700">then $25/month</span>
+                {canSubscribe ? (
+                  <button
+                    onClick={handleSubscribe}
+                    disabled={isSubscribing}
+                    className="text-sm font-semibold text-teal-800 underline disabled:opacity-60"
+                  >
+                    {isSubscribing ? "Opening…" : "Subscribe – $25/month"}
+                  </button>
+                ) : (
+                  <span className="text-sm text-teal-700">then $25/month</span>
+                )}
               </div>
             )
           )}
