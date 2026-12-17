@@ -34,7 +34,7 @@ A field-ready, offline-first Progressive Web App (PWA) for construction superint
 - **📝 Automatic Drafts** – New reports save themselves while you work: about 1.5 seconds after each change, the title, notes, and photos are saved on the phone (with or without signal) and synced to the cloud, and a green "Draft saved on this phone" line shows the time. If the phone closes the app in the background, nothing is lost. Unfinished reports appear at the top of the list with a yellow **DRAFT** label and the time they were last saved; tapping one opens it right where you left off. **Back** and **Cancel** keep the draft (delete it with the trash can if it isn't needed). Tapping **Save Report** finishes the report and removes the label. A draft is only created once there is something to keep (notes, photos, or a waiting voice note), and photos already uploaded are never uploaded again. Editing a finished report works as before.
 - **↩️ Browser Back Button** – Opening a report or the report form adds a step to the browser's history, so the browser's **Back** button moves back through the app's screens (form → report → dashboard) instead of leaving the app. After saving, Back goes to the dashboard rather than into the finished form. If Back is pressed while a draft is still waiting to save, it's saved on the way out.
 - **⚖️ Privacy & Terms Links** – The sign-in screen says "By signing in, you agree to our Terms of Service and Privacy Policy" with links, the profile menu links to both (above the Version line), and the AI consent window has a **Learn more** link to the Daily Report Tracker section of the Privacy Policy. Links open in a new tab, so the app stays open. (Apple requires the privacy policy to be reachable inside the app.)
-- **🎁 Free Trial** – New accounts get **3 projects and 10 finished reports in total** (drafts don't count). A counter on the dashboard shows "7 of 10 free reports left · then $25/month". The count is for the account's lifetime: deleting a report doesn't give it back. When the trial is used up, the account becomes **read-only**: reports can still be opened, exported as PDFs, and shared, projects can be archived, downloaded as one PDF, and deleted, and the account can be deleted, but editing, drafts, new reports, voice notes, and new projects stop, with a message to contact support@k2ktechllc.com (later: Subscribe). The rules are also enforced **in Supabase**, so a modified app can't get around them.
+- **🎁 Free Trial** – New accounts get **3 projects and 10 finished reports in total** (drafts don't count). A counter on the dashboard shows "7 of 10 free reports left" with a **Subscribe – $25/month** link (on the website and Android; the iPhone app shows "then $25/month" until Apple in-app purchases are added). The count is for the account's lifetime: deleting a report doesn't give it back. When the trial is used up, the account becomes **read-only**: reports can still be opened, exported as PDFs, and shared, projects can be archived, downloaded as one PDF, and deleted, and the account can be deleted, but editing, drafts, new reports, voice notes, and new projects stop, with a **Subscribe – $25/month** button (in the iPhone app, a message to contact support@k2ktechllc.com). The rules are also enforced **in Supabase**, so a modified app can't get around them.
 - **🏷️ PDF Branding** – Every page of every PDF has a small footer: "Created with **Daily Report Tracker** by K2K Tech LLC · k2ktechllc.com" on the left (the app name links to the product page) and "Page X of Y" on the right.
 - **📡 Offline Voice Notes** – With no signal (or too weak a signal to reach the server), recordings are saved on the device and the form shows how many are waiting. A note under the notes box explains that the text won't appear until the phone is back online and that **Save Report** must be tapped. Leaving a new, unsaved report with waiting notes shows a warning so they aren't lost. Once the phone is back online, waiting notes are transcribed automatically, added to their report in the order they were recorded, and synced to the cloud.
 - **📸 Photo Documentation & Labeling** – Add photos from the camera or device storage, store them offline, and attach trade or location captions. Photos are automatically resized (max 1600px) and compressed to JPEG before saving, typically about 15–20× smaller (e.g., 2.7 MB → 159 KB). iPhone HEIC photos are converted automatically, so they also work in Windows browsers. In the report, photos are shown in full without cropping.
@@ -85,7 +85,10 @@ daily-report-tracker/
 │   └── index.css          # Tailwind directives & @media print styles
 ├── supabase/functions/    # Backup copies of the Edge Functions (deployed in the Supabase dashboard)
 │   ├── transcribe/index.ts      # Voice note → transcript → clean bullets and section headings
-│   └── delete-account/index.ts  # Deletes the signed-in user's account and all their data
+│   ├── delete-account/index.ts  # Deletes the signed-in user's account and all their data
+│   ├── create-checkout-session/index.ts  # Opens Stripe Checkout ($25/month)
+│   ├── stripe-webhook/index.ts           # Turns the paid plan on/off from Stripe's messages
+│   └── create-portal-session/index.ts    # Opens Stripe's "manage subscription" page
 ├── assets/                # Source icon and splash images for the iPhone app
 ├── ios/                   # iPhone app project (Capacitor; built in the cloud by Codemagic)
 ├── capacitor.config.json  # Capacitor settings (app ID, web folder)
@@ -200,6 +203,20 @@ Created in the SQL Editor:
 - **In the app:** `TRIAL_REPORTS = 10` and `TRIAL_PROJECTS = 3` in `App.jsx` drive the counter and hide the buttons. `fetchTrialStatus()` in `sync.js` reads the plan and usage after every sync and saves them on the phone (`meta` table) so the limits also work offline.
 
 > To test, temporarily set `TRIAL_REPORTS = 2` and use a new test user (not in `user_plans`); set it back to 10 afterward.
+
+### Payments (Stripe)
+
+Subscriptions on the website are paid through **Stripe Checkout**: the card is entered on Stripe's own page, never in the app. Everything below is currently in Stripe's **sandbox (test mode)**; going live needs the business bank account (Stripe → Set up payments), then live keys and the same setup in live mode.
+
+- **Product:** "Daily Report Tracker", $25/month (recurring). Team pricing ($20 per user for 3+) comes later.
+- **Supabase secrets (Edge Functions → Secrets):** `STRIPE_SECRET_KEY` (`sk_test_...`, never in the app or chat), `STRIPE_PRICE_ID` (the price's `price_...` ID), and `STRIPE_WEBHOOK_SECRET` (`whsec_...`).
+- **`create-checkout-session`** (Verify JWT on): checks who is signed in and asks Stripe for a checkout page with their user ID (`client_reference_id`). Returns to `/?checkout=success` or `/?checkout=cancel` on the app (or `http://localhost:5173` while testing).
+- **`stripe-webhook`** (Verify JWT **off**; Stripe's signature is checked instead): Stripe sends it `checkout.session.completed` (adds or updates the user's `user_plans` row as `active` with `stripe_customer_id` and `stripe_subscription_id`), and `customer.subscription.updated` / `customer.subscription.deleted` (removes the `active` row when the subscription ends, is canceled, or goes unpaid). Testers are never downgraded or removed. Set up in Stripe under **Developers → Webhooks** (event destination) with the function's URL.
+- **`create-portal-session`** (Verify JWT on): opens Stripe's **customer portal**, where subscribers cancel (at the end of the billing period) or update their card. Turned on in Stripe under **Settings → Billing → Customer portal**.
+- **In the app:** `handleSubscribe` and `handleManageSubscription` in `App.jsx` call those functions and go to Stripe's page. **Manage subscription** appears in the profile menu for users with a Stripe subscription (`subscribed` from `fetchTrialStatus()` in `sync.js`). After checkout, the app shows a thank-you message and refreshes the plan a few seconds later. Both buttons are hidden in the iPhone app (`Capacitor.isNativePlatform()`), because Apple requires its own in-app purchases there.
+- **Testing:** use a trial user (not in `user_plans`) and Stripe's test card **4242 4242 4242 4242** with any future date, CVC, and ZIP. Tested Dec 17, 2026: subscribe → full access; cancel in the portal → "Access ends" at the end of the period; canceled immediately in the Stripe dashboard → the row is removed and the trial banner returns.
+- **Before the Google Play release:** Google also requires its own billing for subscriptions inside Android apps, so the Stripe button must be hidden in the Android app too.
+- **Before going live:** decide which payment methods to offer (Stripe turns on Cash App, Klarna, and bank by default), and confirm with Cloudflare that Stripe Checkout is fine with the domain on Cloudflare's free plan.
 
 ### Delete Account (Supabase Edge Function)
 
@@ -341,6 +358,9 @@ npm run preview
 - [x] Required profile (name and company) before adding projects or reports, with a setup card on the dashboard
 - [x] Android app package (Trusted Web Activity via PWABuilder), verified with assetlinks.json and tested in the Android emulator
 - [x] "Powered by Netlify" badge switched off
+- [x] Stripe subscriptions in test mode: Subscribe, webhook, Manage subscription (customer portal)
+- [ ] Stripe live mode (after the business bank account)
+- [ ] Hide the Stripe button in the Android app (Google Play billing rules)
 - [ ] Google Play release (after the business bank account and Play Console account)
 - [x] iPhone app project (Capacitor), cloud-built with Codemagic and tested in the Appetize simulator
 - [ ] iPhone app release: TestFlight, in-app purchases, App Store (after the Apple Developer account)
