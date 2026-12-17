@@ -26,7 +26,8 @@ import {
   LogOut,
   RefreshCw,
   KeyRound,
-  Archive
+  Archive,
+  CreditCard
 } from "lucide-react";
 
 // New accounts start empty: the super fills in their own profile and projects
@@ -244,6 +245,22 @@ export default function App() {
       console.error(err);
       showToast("Could not open checkout. Please try again.");
       setIsSubscribing(false);
+    }
+  };
+
+  // Manage subscription: open Stripe's page to cancel or update the card
+  const handleManageSubscription = async () => {
+    if (!navigator.onLine) {
+      showToast("You need a connection to manage your subscription.");
+      return;
+    }
+    try {
+      const { data, error } = await supabase.functions.invoke("create-portal-session");
+      if (error || !data?.url) throw error || new Error("No portal link");
+      window.location.href = data.url; // go to Stripe
+    } catch (err) {
+      console.error(err);
+      showToast("Could not open subscription settings. Please try again.");
     }
   };
 
@@ -920,6 +937,15 @@ export default function App() {
                       <KeyRound className="w-4 h-4 text-slate-500" />
                       Change Password
                     </button>
+                    {trial.subscribed && canSubscribe && (
+                      <button
+                        onClick={() => { setIsMenuOpen(false); handleManageSubscription(); }}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-base hover:bg-slate-50 border-t border-slate-100"
+                      >
+                        <CreditCard className="w-4 h-4 text-slate-500" />
+                        Manage subscription
+                      </button>
+                    )}
                     <button
                       onClick={() => { setIsMenuOpen(false); handleSignOut(); }}
                       className="w-full flex items-center gap-3 px-4 py-3 text-base text-red-700 hover:bg-red-50 border-t border-slate-100"

@@ -265,11 +265,15 @@ export async function syncAll(userId) {
 
 // --- Free trial: is this user a tester/paying customer, and which reports count toward the trial? ---
 export async function fetchTrialStatus() {
-  const { data: plan, error: planError } = await supabase.from("user_plans").select("plan").maybeSingle();
+  const { data: plan, error: planError } = await supabase.from("user_plans").select("plan, stripe_customer_id").maybeSingle();
   if (planError) throw planError;
   const { data: usage, error: usageError } = await supabase.from("report_usage").select("report_id");
   if (usageError) throw usageError;
-  const status = { fullAccess: !!plan, usedIds: usage.map((u) => u.report_id) };
+  const status = {
+    fullAccess: !!plan,
+    subscribed: !!plan?.stripe_customer_id, // has a Stripe subscription (shows "Manage subscription")
+    usedIds: usage.map((u) => u.report_id),
+  };
   await db.meta.put({ key: "trial", ...status }); // saved on the phone, so it works offline
   return status;
 }
